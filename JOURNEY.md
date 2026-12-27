@@ -138,8 +138,11 @@ the game's own files from `sdmc:/switch/bdd3/`, built only from code in this rep
     multisampled image that is resolved wherever the engine shows, copies or reads the screen.
     Follows devkitPro's own multisampling example; the resolve call's checks in the deko3d debug
     library were read and are met. Off by default, as in the game's config. Not run yet.
+26. **Everything confirmed in Eden** by the user: anti-aliasing in all modes inside a map, and the
+    campaign after horde. No renderer errors in any log. The release build no longer needs
+    `--gpu-checks`.
 
 ## Next
 
-- Anti-aliasing, horde back to campaign, and a real Switch. See
+- A real Switch. See
   `TODO.md`.

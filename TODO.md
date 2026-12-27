@@ -17,9 +17,6 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 
 ## P0 - needs a run by the user
 
-- [ ] Anti-aliasing (Options, graphics menu): 2x, 4x, 8x and back to off, in a map. The log says
-  `deko3d: anti-aliasing 4x`.
-- [ ] A campaign map after horde (switches back to `id1`).
 - [ ] Compare a map with the PC game: textures, lightmaps, water (alpha 0.5), sky, fog, models,
   particles, gamma, fov 110.
 
@@ -31,13 +28,13 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 - [ ] Look at one PC screenshot of Options to settle the arrow after "languages".
 - [ ] Decide whether to keep the PC game's horde difficulty bug (JOURNEY log 20). One line in
   `M_Horde_Key` (`skill 1`) would end it.
-- [ ] Release build without `--gpu-checks` once the log stays free of deko3d errors.
+- [ ] Run the release build (without `--gpu-checks`) once; all testing so far used the checked one.
 - [ ] Remove the stale QSS-M Makefiles in `engine/Quake/` (xtask does not use them).
 
 ## Done
 
 - [x] Music, saving, loading and the game-over menu, confirmed by the user in Eden.
-- [x] Anti-aliasing in the deko3d renderer (written, see P0).
+- [x] Anti-aliasing, and a campaign map after horde, confirmed by the user in Eden.
 - [x] Campaign and horde maps run in Eden with deko3d.
 - [x] deko3d renderer written (`nx_dk.c`, `engine/shaders/`).
 - [x] Fork features: glyph text, campaign, horde, lore, help, languages, controller and game-over

@@ -51,7 +51,7 @@ Horde mode                    bdd3_menu.c, host_cmd.c        ██████�
 Saving and loading            host_cmd.c, menu.c             ██████████ 100%  yes
 Game-over menu                bdd3_menu.c                    ██████████ 100%  yes
 Music (Ogg Vorbis)            snd_vorbis_nx.c                ██████████ 100%  yes
-deko3d renderer               nx_dk.c, engine/shaders/       ██████████ 100%  yes, anti-aliasing not tried
+deko3d renderer               nx_dk.c, engine/shaders/       ██████████ 100%  yes
 Log and crash report          nx_log.c                       ██████████ 100%  log yes, crash no
 Controller                    in_sdl.c                       █████████░  90%  yes
 ```

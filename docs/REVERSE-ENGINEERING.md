@@ -225,5 +225,5 @@ Oddities that are the PC game's own, so the port keeps them (Basis: code, data):
 | Per-run log | Works in Eden |
 | Crash report | The tool that reads crash addresses was tested on a made-up log. **Not run yet** |
 | Music, saving, loading, game over | Work in Eden, confirmed by a person |
-| Switching back from horde to the campaign, anti-aliasing | Written, **nobody has confirmed them yet** |
+| Switching back from horde to the campaign, anti-aliasing 2x, 4x and 8x | Work in Eden, confirmed by a person, no renderer errors in the logs |
 | Real Switch hardware | **Not run yet** |
