@@ -5,11 +5,12 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 ## Current state
 
 - `cargo +nightly-x86_64-pc-windows-gnu run -q -p xtask -- build --gpu-checks` ->
-  `dist/bdd3-nx.nro` (deko3d). `--renderer gl` -> `dist/bdd3-nx-gl.nro` (Mesa OpenGL).
-- The deko3d build runs campaign and horde maps in Eden. The user played it and reported one bug:
-  a new game or horde started from inside a game (JOURNEY log 19, 20).
-- The Mesa build boots and shows all menus in Eden, but Eden closes when a map loads (early
-  `return` in the model shader, JOURNEY log 18; not fixed in the Mesa build).
+  `dist/bdd3-nx.nro` (deko3d, about 2.9 MB). Without `--gpu-checks` it is the release build.
+- Eden tests passed (user): campaign and horde maps, music, saving and loading, game over,
+  anti-aliasing, horde back to campaign, with the 8.4 MB build from commit `e782594`. That build
+  is GitHub release `v1.0.0`.
+- Since then, **not run yet**: unused code and the Mesa GL build removed (NRO 8.4 MB -> 2.9 MB,
+  commit `963d0e7`), 720p handheld / 1080p docked, and the Switch on-screen keyboard (see P0).
 - The user does the game testing. Work from the newest `sdmc:/switch/bdd3/logs/run-*.log`; do not
   assume a part works because it compiles.
 - No game code or game data is tracked in git. Keep it that way (`og game/`, `dist/`, `target/`
@@ -17,22 +18,34 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 
 ## P0 - needs a run by the user
 
+- [ ] First run of the 2.9 MB build (the confirmed code after the cleanup).
+- [ ] Resolution: the log should say `deko3d: starting, 1280x720` in handheld mode (Eden reports
+  handheld, so Eden renders at 720p now). On a real Switch, docking and undocking should log
+  `deko3d: now 1920x1080` and `deko3d: now 1280x720`; check the HUD, menus and console at both
+  sizes.
+- [ ] On-screen keyboard: `Y` in search boxes (Options, Maps, Keys, Mouse, Graphics, Sound, Game,
+  HUD, Crosshair, Console, Extras, Video, Reset config, Campaign and Horde map lists), `A` on
+  Setup (Hostname, Your name) and Bookmarks edit fields, `Y` in the name maker and LAN config
+  (Port, Address). Log: `osk: opened`, `osk: text is "..."`, `osk: cancelled or failed`. Needs
+  application mode (Eden reports applet type 0; on hardware hold R to start the homebrew menu).
 - [ ] Compare a map with the PC game: textures, lightmaps, water (alpha 0.5), sky, fog, models,
   particles, gamma, fov 110.
 
 ## P1
 
 - [ ] Real Switch: speed docked and handheld, sleep, leaving with HOME.
-- [ ] Controller: button layout on hardware, gyro (Quakespasm-NX-Modern has it in `in_sdl.c`), text
-  entry in the search and name fields without a keyboard.
+- [ ] Controller: button layout on hardware, gyro (Quakespasm-NX-Modern has it in `in_sdl.c`).
 - [ ] Look at one PC screenshot of Options to settle the arrow after "languages".
 - [ ] Decide whether to keep the PC game's horde difficulty bug (JOURNEY log 20). One line in
   `M_Horde_Key` (`skill 1`) would end it.
-- [ ] Run the release build (without `--gpu-checks`) once; all testing so far used the checked one.
-- [ ] Remove the stale QSS-M Makefiles in `engine/Quake/` (xtask does not use them).
+- [ ] After the new changes pass, publish a new release (for example 1.1.0) with the 2.9 MB NRO.
 
 ## Done
 
+- [x] Unused code removed: Mesa GL build, other-platform files, QSS-M Makefiles, dead functions
+  (`963d0e7`).
+- [x] On-screen keyboard (`nx_osk.c`, `menu.c`) and 720p/1080p switch (`nx_dk.c`, `gl_vidsdl.c`)
+  written and built (see P0).
 - [x] Music, saving, loading and the game-over menu, confirmed by the user in Eden.
 - [x] Anti-aliasing, and a campaign map after horde, confirmed by the user in Eden.
 - [x] Campaign and horde maps run in Eden with deko3d.

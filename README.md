@@ -18,6 +18,10 @@ is playable: maps, combat, horde, music, saving and the game-over menu work in t
 Eden emulator with the deko3d renderer. **It has not been tried on a real Switch
 yet.**
 
+After the last confirmed build, three changes were made and **have not been run
+yet**: the code cleanup, 720p in handheld mode and 1080p in docked mode (it was
+always 1080p), and the on-screen keyboard.
+
 Known differences from the PC game:
 
 - Achievements and stats go to the log. There is no Steam on Switch.
@@ -54,9 +58,12 @@ Music (Ogg Vorbis)            snd_vorbis_nx.c                ██████�
 deko3d renderer               nx_dk.c, engine/shaders/       ██████████ 100%  yes
 Log and crash report          nx_log.c                       ██████████ 100%  log yes, crash no
 Controller                    in_sdl.c                       █████████░  90%  yes
+On-screen keyboard            nx_osk.c, menu.c               ██████████ 100%  not yet
+720p/1080p by console mode    nx_dk.c, gl_vidsdl.c           ██████████ 100%  not yet
 ```
 
-What is missing: typing in search and name fields without a keyboard (controller).
+Search boxes and name fields no longer need a keyboard: the port opens the Switch's
+on-screen keyboard, see [Controls](#controls). A USB keyboard still works.
 
 Anti-aliasing is off, as in the game's own settings. Turn it on under Options, in the
 graphics menu (2x, 4x or 8x). It changes at once and makes the GPU work harder.
@@ -110,6 +117,12 @@ buttons, which the port adds. They can be changed in Options.
 The port only takes buttons that have no job. On PC `X` is bound to `use`, which is
 not a command in that engine, so nothing is lost.
 
+Text entry (port only): in a menu with a search box, press `Y` to open the Switch's
+on-screen keyboard. Name fields: press `A` in Setup (Hostname, Your name) or in a
+bookmark edit (Hostname/IP, Bookmark Name), and `Y` in the name maker and in LAN
+config (on Port or Address). `B` on the keyboard closes it without a change. The log
+says `osk: opened` and `osk: text is "..."`.
+
 ## Logging
 
 Every start writes a new file, `sdmc:/switch/bdd3/logs/run-<date>-<time>.log`. The
@@ -124,18 +137,21 @@ NRO:
 cargo run -p xtask -- symbolize path/to/run-20261227-120000.log
 ```
 
+The log also shows the screen size: `deko3d: starting, 1280x720` in handheld mode
+(720p) and `1920x1080` when docked. When the mode changes, `deko3d: now 1920x1080`
+or `deko3d: now 1280x720` follows.
+
 Extra launch options go in `sdmc:/switch/bdd3/cmdline.txt`, for example
 `+map 1MAPA1`.
 
 ## Build
 
-You need devkitPro (devkitA64, libnx, deko3d, uam, switch-sdl2; also switch-mesa
-for the OpenGL build) and Rust. There is no make and no PowerShell.
+You need devkitPro (devkitA64, libnx, deko3d, uam, switch-sdl2) and Rust. There is
+no make and no PowerShell.
 
 ```
-cargo run -p xtask -- build                  dist/bdd3-nx.nro, deko3d
+cargo run -p xtask -- build                  dist/bdd3-nx.nro (about 2.9 MB)
 cargo run -p xtask -- build --gpu-checks     the same with deko3d's error checking
-cargo run -p xtask -- build --renderer gl    dist/bdd3-nx-gl.nro, Mesa OpenGL
 cargo run -p xtask -- env                    shows the tools it found
 ```
 

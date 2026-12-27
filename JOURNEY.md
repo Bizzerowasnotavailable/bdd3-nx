@@ -43,11 +43,11 @@ the game's own files from `sdmc:/switch/bdd3/`, built only from code in this rep
 - Base: QSS-M tag `1.6.5` (`timbergeron/QSS-M`, commit `3de3009e`) because it is the nearest
   released SDL2 1.6.x source with the progs/builtin ABI the game uses (1.6.2 is the game's
   exact version, 1.6.5 adds only fixes). Game-specific fork features get re-added later.
-- Platform layer: Switch libnx + SDL2 + EGL + Mesa GL (same pattern as
-  Quakespasm-NX-Modern: `main_sdl_nx.c`, `sys_sdl_nx.c`, `pl_nx.c`, glad GL loader).
-- Renderer: bring-up was on Mesa GL; **deko3d is now the default** (log 14). It implements the
-  GL calls the engine makes, so the engine's renderer files stay as in QSS-M. Mesa GL still
-  builds with `--renderer gl`.
+- Platform layer: Switch libnx + SDL2 + deko3d (same pattern as Quakespasm-NX-Modern:
+  `main_sdl_nx.c`, `sys_sdl_nx.c`, `pl_nx.c`, glad GL loader). Bring-up was on Mesa GL; that
+  path and its files were removed in log 27.
+- Renderer: deko3d (log 14). It implements the GL calls the engine makes, so the engine's
+  renderer files stay as in QSS-M. It is the only renderer now.
 - Testing: the person who owns the game runs it; every start writes a log to
   `sdmc:/switch/bdd3/logs/` to work from (log 15).
 - Tooling: Rust `xtask` compiles each C file with `aarch64-none-elf-gcc` and links with
@@ -141,8 +141,19 @@ the game's own files from `sdmc:/switch/bdd3/`, built only from code in this rep
 26. **Everything confirmed in Eden** by the user: anti-aliasing in all modes inside a map, and the
     campaign after horde. No renderer errors in any log. The release build no longer needs
     `--gpu-checks`.
+27. **Cleanup and release** (user request): the confirmed build was published as GitHub release
+    `v1.0.0` and the builder's folder paths were kept out of the NRO. Then the Mesa OpenGL path,
+    other-platform files, unused functions, the QSS-M Makefiles and two unused headers were
+    removed; the NRO went from 8.4 MB to 2.9 MB, and `--renderer gl` is gone from xtask. Not run
+    yet.
+28. **Resolution and on-screen keyboard** (user request): deko3d picks 1280x720 in handheld mode
+    and 1920x1080 when docked, and rebuilds the swapchain, depth image and anti-aliasing image
+    when the mode changes; the engine takes the new size after the next swap. `Y` opens the
+    Switch keyboard in menus with a search box, and the text goes through each menu's own key
+    handler, so the filter is unchanged. Name fields in Setup, Bookmarks, the name maker and LAN
+    config use the same keyboard (`nx_osk.c`). Written and built; not run yet.
 
 ## Next
 
-- A real Switch. See
-  `TODO.md`.
+- A run of the 2.9 MB build with the new resolution switch and on-screen keyboard. Then a real
+  Switch. See `TODO.md`.

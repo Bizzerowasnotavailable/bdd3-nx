@@ -170,10 +170,9 @@ One shader is written differently: the PC model shader leaves `main()` early for
 outlines. On Switch that compiles to an instruction (`PRET`) that the Eden emulator
 does not support, and Eden closes. The port uses branches with the same result.
 
-The older Mesa OpenGL path still builds with `--renderer gl`. It draws menus, but it
-still has that early return, so Eden closes when a map draws its models, and the
-world shows flat colours without textures. Whether a real Switch shows the flat
-colours too is not known.
+The Mesa OpenGL path used for bring-up, which still had that early return, was
+removed with the rest of the unused code (JOURNEY log 27). deko3d is the only
+renderer now.
 
 ## Gaps and deviations
 
@@ -189,6 +188,8 @@ Things that differ from the PC game on purpose:
 | Save hint (`qc_tutorial`) | Names the F keys | Names the buttons bound to the same commands |
 | Main loop between frames | Spins (`sys_throttle 0`) | Sleeps 0.1 ms at a time |
 | Glyph images | All 20 loaded at start (about 45 MB) | Loaded when first needed |
+| Screen size | Chosen in the video menu | 1280x720 in handheld, 1920x1080 docked, follows the console |
+| Search boxes and name fields | Typed on a keyboard | Switch on-screen keyboard (`Y` in search boxes; `A` or `Y` on name fields); a keyboard still works |
 | Horde row when Levels is hidden | Row and action do not match | Fixed |
 | Skill menu's start-map flag after picking a level | Left over from the previous choice | Reset |
 
@@ -215,8 +216,8 @@ Oddities that are the PC game's own, so the port keeps them (Basis: code, data):
 
 | Part | State |
 | --- | --- |
-| Boot with the game files (Mesa GL build) | Ran in Eden, confirmed by a person |
-| Menus, lore and help pages, English, Russian and Japanese text (Mesa GL build) | Ran in Eden, screenshots checked. Small text changes were made after that |
+| Boot with the game files (early Mesa GL build, since removed) | Ran in Eden, confirmed by a person |
+| Menus, lore and help pages, English, Russian and Japanese text (early Mesa GL build, since removed) | Ran in Eden, screenshots checked. Small text changes were made after that |
 | deko3d renderer, menus | Ran in Eden |
 | Campaign map (`start`) and horde map (`horda_favela`, up to the wave 3 boss) with deko3d | Ran in Eden, played by a person, no renderer errors in the logs |
 | Horde started from the main menu and from inside a campaign game | Ran in Eden |
@@ -226,4 +227,5 @@ Oddities that are the PC game's own, so the port keeps them (Basis: code, data):
 | Crash report | The tool that reads crash addresses was tested on a made-up log. **Not run yet** |
 | Music, saving, loading, game over | Work in Eden, confirmed by a person |
 | Switching back from horde to the campaign, anti-aliasing 2x, 4x and 8x | Work in Eden, confirmed by a person, no renderer errors in the logs |
+| 720p handheld / 1080p docked, on-screen keyboard | Written and built. **Not run yet** |
 | Real Switch hardware | **Not run yet** |
