@@ -152,8 +152,14 @@ the game's own files from `sdmc:/switch/bdd3/`, built only from code in this rep
     Switch keyboard in menus with a search box, and the text goes through each menu's own key
     handler, so the filter is unchanged. Name fields in Setup, Bookmarks, the name maker and LAN
     config use the same keyboard (`nx_osk.c`). Written and built; not run yet.
+29. **Regression caught by the user**: the 2.9 MB build drew the menus, and in Eden followed a
+    dock/undock change (720p, 1080p, 720p), but Eden hung or closed when a map started. Eden's
+    crash dump (read with `addr2line`) showed a jump to address 0 from `RSceneCache_Draw`, at a
+    NULL `GL_EnableVertexAttribArrayFunc`. The cleanup had removed the `SDL_GL_GetProcAddress` ->
+    `NXDK_GetProcAddress` mapping from `nx_dk.h`, so `GL_CheckExtensions` got NULL for every GL
+    function and the log said "GLSL not available". The mapping is restored. Built; not run yet.
 
 ## Next
 
-- A run of the 2.9 MB build with the new resolution switch and on-screen keyboard. Then a real
-  Switch. See `TODO.md`.
+- A run of the 2.9 MB build with the fix (map, then the on-screen keyboard). Then a real Switch.
+  See `TODO.md`.

@@ -28,8 +28,10 @@ static char nx_dk_window;
 #define SDL_GetWindowDisplayIndex(win)		((void)(win), 0)
 #define SDL_GetWindowPixelFormat(win)		((void)(win), (Uint32) SDL_PIXELFORMAT_ABGR8888)
 #define SDL_SetWindowTitle(win, title)		((void)(win), (void)(title))
-#define SDL_SetWindowBrightness(win, b)		((void)(win), (void)(b), -1)
+#define SDL_SetWindowBrightness(win, b)			((void)(win), (void)(b), -1)
+#define SDL_GL_GetProcAddress				NXDK_GetProcAddress
 #define SDL_GL_SwapWindow(win)				((void)(win), NXDK_SwapBuffers ())
+
 #define SDL_GL_SetSwapInterval(n)			(NXDK_SetSwapInterval (n), 0)
 #define SDL_GL_GetSwapInterval()			NXDK_GetSwapInterval ()
 #endif

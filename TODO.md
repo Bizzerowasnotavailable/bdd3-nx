@@ -9,8 +9,12 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 - Eden tests passed (user): campaign and horde maps, music, saving and loading, game over,
   anti-aliasing, horde back to campaign, with the 8.4 MB build from commit `e782594`. That build
   is GitHub release `v1.0.0`.
-- Since then, **not run yet**: unused code and the Mesa GL build removed (NRO 8.4 MB -> 2.9 MB,
-  commit `963d0e7`), 720p handheld / 1080p docked, and the Switch on-screen keyboard (see P0).
+- Since then: unused code and the Mesa GL build removed (NRO 8.4 MB -> 2.9 MB, commit
+  `963d0e7`), 720p handheld / 1080p docked, and the Switch on-screen keyboard.
+- First run of the 2.9 MB build (Eden, by the user): menus worked, and a dock/undock change was
+  logged (720p, 1080p, 720p), but a map crashed at once because the cleanup had left every GL
+  function pointer NULL (JOURNEY log 29). The fix is built and **not run yet**. The on-screen
+  keyboard has not been tried yet.
 - The user does the game testing. Work from the newest `sdmc:/switch/bdd3/logs/run-*.log`; do not
   assume a part works because it compiles.
 - No game code or game data is tracked in git. Keep it that way (`og game/`, `dist/`, `target/`
@@ -18,11 +22,10 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 
 ## P0 - needs a run by the user
 
-- [ ] First run of the 2.9 MB build (the confirmed code after the cleanup).
-- [ ] Resolution: the log should say `deko3d: starting, 1280x720` in handheld mode (Eden reports
-  handheld, so Eden renders at 720p now). On a real Switch, docking and undocking should log
-  `deko3d: now 1920x1080` and `deko3d: now 1280x720`; check the HUD, menus and console at both
-  sizes.
+- [ ] A map with the 2.9 MB build and the GL pointer fix: campaign and horde.
+- [ ] Resolution: the Eden logs already show `deko3d: starting, 1280x720` in handheld mode and
+  `deko3d: now 1920x1080` / `deko3d: now 1280x720` after a dock/undock change. Check the picture,
+  HUD, menus and console at 720p (Eden handheld) and at 1080p, and with a map running at each.
 - [ ] On-screen keyboard: `Y` in search boxes (Options, Maps, Keys, Mouse, Graphics, Sound, Game,
   HUD, Crosshair, Console, Extras, Video, Reset config, Campaign and Horde map lists), `A` on
   Setup (Hostname, Your name) and Bookmarks edit fields, `Y` in the name maker and LAN config
