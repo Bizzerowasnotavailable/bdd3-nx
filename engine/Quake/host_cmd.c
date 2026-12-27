@@ -22,6 +22,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 */
 
 #include "quakedef.h"
+#include "bdd3_menu.h"
+#ifdef __SWITCH__
+#include "nx_log.h"
+#endif
 #include "q_stdinc.h" // woods for #iplog
 #include "arch_def.h" // woods for #iplog
 #include "net_sys.h" // woods for #iplog
@@ -2346,6 +2350,9 @@ static void Host_Map_f (void)
 	if (cmd_source != src_command)
 		return;
 
+	if (BDD3_HordeSwitch (Cmd_Argv(1))) // BDD3: horda_* maps are in the mg1 folder
+		return;
+
 	cls.demonum = -1;		// stop demo loop in case this fails
 
 	CL_Disconnect ();
@@ -2390,6 +2397,11 @@ static void Host_Map_f (void)
 	PR_SwitchQCVM(NULL);
 	if (!sv.active)
 		return;
+
+#ifdef __SWITCH__
+	NX_Log ("map %s: skill %d, coop %d, deathmatch %d, folder %s", name, current_skill,
+		(int) coop.value, (int) deathmatch.value, COM_GetGameNames (true));
+#endif
 
 	if (cls.state != ca_dedicated)
 	{
@@ -2448,17 +2460,24 @@ Host_AutoLoad -- woods #autoload (iw)
 */
 static qboolean Host_AutoLoad(void)
 {
-	if (!sv_autoload.value || !sv.lastsave[0] || svs.maxclients != 1 || cl.intermission)
+	if (!sv_autoload.value || svs.maxclients != 1 || cl.intermission)
 		return false;
 
-	if (sv_autoload.value < 2.f)
+	if (sv_autoload.value < 2.f) // BDD3: game-over menu
 	{
-		if (!SCR_ModalMessage("Load last save? (y/n)", 0.f))
-		{
-			sv.lastsave[0] = '\0';
+		int item;
+		do
+			item = cls.state == ca_dedicated ? GAMEOVER_RESTART : BDD3_GameOverMenu ();
+		while (!SCR_ModalMessage (LOC_GetString ("$msg_are_you_sure_autoload"), 0.f));
+
+		if (item == GAMEOVER_LOAD)
+			M_ToggleMenu ('E');
+		if (item != GAMEOVER_QUICKLOAD)
 			return false;
-		}
+		q_strlcpy (sv.lastsave, "quick.sav", sizeof (sv.lastsave));
 	}
+	else if (!sv.lastsave[0])
+		return false;
 	else if (sv_autoload.value < 3.f && sv_player->v.health > 0.f)
 		return false;
 

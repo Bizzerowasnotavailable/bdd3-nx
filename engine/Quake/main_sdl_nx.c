@@ -25,6 +25,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // Based on QSS-M's main_sdl.c and Quakespasm-NX's main_sdl_nx.c.
 
 #include "quakedef.h"
+#include "nx_log.h"
 #include <switch.h>
 #if defined(SDL_FRAMEWORK) || defined(NO_SDL_CONFIG)
 #if defined(USE_SDL2)
@@ -82,6 +83,65 @@ static void Sys_InitSDL (void)
 
 static quakeparms_t	parms;
 
+/* Extra launch arguments. Homebrew loaders give no way to type any, so they are
+ * read from cmdline.txt next to the game data, e.g. "-condebug +map start".
+ * Lines starting with # are ignored; double quotes group words. */
+#define NX_MAX_ARGS	64
+static char	*nx_argv[NX_MAX_ARGS + 1];
+
+static int NX_ReadArgs (int argc, char **argv)
+{
+	static const char * const	paths[] = { "sdmc:/switch/bdd3/cmdline.txt", "sdmc:/switch/bdd3-nx/cmdline.txt", "cmdline.txt" };
+	static char	buf[2048];
+	char	*p, *out;
+	FILE	*f = NULL;
+	size_t	i, n;
+	int	count;
+
+	for (count = 0; count < argc && count < NX_MAX_ARGS; count++)
+		nx_argv[count] = argv[count];
+	if (!count)
+		nx_argv[count++] = (char *) "bdd3-nx";
+
+	for (i = 0; i < Q_COUNTOF(paths) && !f; i++)
+		f = fopen (paths[i], "rb");
+	if (f)
+	{
+		n = fread (buf, 1, sizeof(buf) - 1, f);
+		fclose (f);
+		buf[n] = 0;
+		p = buf;
+		while (count < NX_MAX_ARGS)
+		{
+			qboolean quoted = false;
+			while (*p && (unsigned char)*p <= ' ')
+				p++;
+			if (*p == '#')
+			{
+				while (*p && *p != '\n')
+					p++;
+				continue;
+			}
+			if (!*p)
+				break;
+			nx_argv[count++] = out = p;
+			while (*p && (quoted || (unsigned char)*p > ' '))
+			{
+				if (*p == '"')
+					quoted = !quoted;
+				else
+					*out++ = *p;
+				p++;
+			}
+			if (*p)
+				p++;
+			*out = 0;
+		}
+	}
+	nx_argv[count] = NULL;
+	return count;
+}
+
 // returns in megabytes
 static int MemAvailable(void)
 {
@@ -99,6 +159,61 @@ static int MemAvailable(void)
 	return mb;
 }
 
+/*
+NX_Key_f -- "nx_key <key>" presses and releases a key, for the scripts in tests/
+*/
+static void NX_Key_f (void)
+{
+	int key = Key_StringToKeynum (Cmd_Argv (1));
+	if (Cmd_Argc () != 2 || key <= 0)
+	{
+		Con_Printf ("nx_key <key>: press and release a key\n");
+		return;
+	}
+	Key_Event (key, true);
+	Key_Event (key, false);
+}
+
+/*
+NX_Script_f -- "nx_script <file>" runs a file one line per frame, for tests.
+Unlike exec, commands that a line queues run before the next line. "wait N"
+waits N frames.
+*/
+static char *nx_script, *nx_scriptpos;
+static int nx_scriptwait;
+
+static void NX_Script_f (void)
+{
+	free (nx_script);
+	nx_scriptpos = nx_script = (char *) COM_LoadMallocFile (Cmd_Argv (1), NULL);
+	nx_scriptwait = 0;
+	if (!nx_script)
+		Con_Printf ("nx_script: couldn't load %s\n", Cmd_Argv (1));
+}
+
+static void NX_ScriptFrame (void)
+{
+	static int	lastframe;
+	char		line[256];
+	int			n;
+
+	if (!nx_scriptpos || lastframe == host_framecount)
+		return;
+	lastframe = host_framecount;
+	if (nx_scriptwait > 0 && nx_scriptwait--)
+		return;
+	if (!*nx_scriptpos)
+	{
+		nx_scriptpos = NULL;
+		return;
+	}
+	n = strcspn (nx_scriptpos, "\n");
+	q_strlcpy (line, nx_scriptpos, q_min ((size_t) n + 1, sizeof (line)));
+	nx_scriptpos += n + (nx_scriptpos[n] == '\n');
+	if (sscanf (line, "wait %d", &nx_scriptwait) != 1)
+		Cbuf_AddText (va ("%s\n", line));
+}
+
 int main(int argc, char *argv[])
 {
 	int		t;
@@ -111,8 +226,9 @@ int main(int argc, char *argv[])
 	host_parms = &parms;
 	parms.basedir = ".";
 
-	parms.argc = argc;
-	parms.argv = argv;
+	parms.argc = NX_ReadArgs (argc, argv);
+	parms.argv = nx_argv;
+	NX_LogInit (parms.argc, parms.argv);
 
 	parms.errstate = 0;
 
@@ -150,6 +266,8 @@ int main(int argc, char *argv[])
 
 	Sys_Printf("Host_Init\n");
 	Host_Init();
+	Cmd_AddCommand ("nx_key", NX_Key_f);
+	Cmd_AddCommand ("nx_script", NX_Script_f);
 
 	oldtime = Sys_DoubleTime();
 	if (isDedicated)
@@ -198,6 +316,8 @@ int main(int argc, char *argv[])
 	else
 	while (appletMainLoop())
 	{
+		int framecount;
+
 		/* If we have no input focus at all, sleep a bit */
 		if ((!listening && !VID_HasMouseOrInputFocus()) || (cl.paused && !cl_pong.value)) // woods #listens #pong
 		{
@@ -244,9 +364,14 @@ int main(int argc, char *argv[])
 		newtime = Sys_DoubleTime ();
 		time = newtime - oldtime;
 
+		NX_ScriptFrame ();
+		framecount = host_framecount;
 		Host_Frame (time);
+		NX_LogFrame ();
 
-		if (time < sys_throttle.value && !cls.timedemo)
+		if (host_framecount == framecount)
+			svcSleepThread (100000);	/* 0.1 ms: too early for a frame, and the game's config sets sys_throttle 0 */
+		else if (time < sys_throttle.value && !cls.timedemo)
 			SDL_Delay(1);
 
 		oldtime = newtime;

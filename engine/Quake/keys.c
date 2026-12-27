@@ -22,6 +22,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 */
 
 #include "quakedef.h"
+#ifdef __SWITCH__
+#include "nx_log.h"
+#endif
 #include "arch_def.h"
 #include "q_ctype.h" // woods #iwtabcomplete
 
@@ -1823,6 +1826,11 @@ void Key_EventWithKeycode (int key, qboolean down, int keycode)
 
 	if (key < 0 || key >= MAX_KEYS)
 		return;
+
+#ifdef __SWITCH__
+	if (down && key_dest == key_menu)	/* shows in the log how a tester got somewhere */
+		NX_Log ("menu key %s", Key_KeynumToString (key));
+#endif
 
 	if (key == K_CTRL) // woods #saymodifier
 	{

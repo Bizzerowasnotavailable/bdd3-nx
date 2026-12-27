@@ -40,6 +40,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "SDL_syswm.h"
 #endif
 
+#ifdef NX_DEKO3D
+#define NX_DK_REPLACE_SDL_WINDOW
+#include "nx_dk.h"
+#endif
+
 //ericw -- for putting the driver into multithreaded mode
 #ifdef __APPLE__
 #include <OpenGL/OpenGL.h>
@@ -500,7 +505,11 @@ used by pl_win.c
 void *VID_GetWindow (void)
 {
 #if defined(USE_SDL2)
+#ifdef NX_DEKO3D
+	return NULL;	/* not a real SDL window */
+#else
 	return draw_context;
+#endif
 #else
 	return NULL;
 #endif

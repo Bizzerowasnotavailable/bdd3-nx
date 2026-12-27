@@ -25,6 +25,23 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "q_ctype.h" // woods #modsmenu (iw)
 #include <curl/curl.h> // woods #serversmenu
 #include "json.h" // woods #serversmenu
+#include "bdd3_text.h"
+#include "bdd3_menu.h"
+
+// BDD3: see bdd3_menu.c
+const char *M_Loc (const char *key, const char *fallback);
+void M_DrawLocTitle (int y, const char *text);
+static void M_DrawPlaque (void);
+static void M_DrawDot (int cursor);
+static void M_BeginBigItems (void);
+static void M_DrawBigItem (int row, const char *text);
+static void M_EndBigItems (void);
+static qboolean M_HordeBlocksSaves (void);
+void M_Menu_Campaign_f (void);
+void M_Menu_Horde_f (void);
+void M_Menu_Lore_f (void);
+void M_Menu_Languages_f (void);
+void M_Menu_Controller_f (void);
 #include <sys/stat.h>
 
 #ifdef _WIN32
@@ -225,6 +242,11 @@ void M_DrawArrowCursor(int cx, int cy) // woods #skillmenu (iw)
 
 void M_Print (int cx, int cy, const char *str)
 {
+	if (BDD3_GlyphsActive ()) // BDD3: one white font, UTF-8
+	{
+		Draw_String (cx, cy, str);
+		return;
+	}
 	while (*str)
 	{
 		M_DrawCharacter (cx, cy, (*str)+128);
@@ -240,6 +262,11 @@ void M_DrawCharacterRGBA (int cx, int line, int num, plcolour_t c, float alpha) 
 
 void M_PrintRGBA (int cx, int cy, const char* str, plcolour_t c, float alpha, qboolean mask) // woods
 {
+	if (BDD3_GlyphsActive ())
+	{
+		Draw_StringRGBA (cx, cy, str, c, alpha);
+		return;
+	}
 	while (*str)
 	{
 		if (mask)
@@ -253,6 +280,11 @@ void M_PrintRGBA (int cx, int cy, const char* str, plcolour_t c, float alpha, qb
 
 void M_Print2 (int cx, int cy, const char* str) // woods #speed yellow/gold numbers
 {
+	if (BDD3_GlyphsActive ()) // BDD3: one white font, UTF-8
+	{
+		Draw_String (cx, cy, str);
+		return;
+	}
 	while (*str)
 	{
 		M_DrawCharacter(cx, cy, (*str) -30);
@@ -263,6 +295,11 @@ void M_Print2 (int cx, int cy, const char* str) // woods #speed yellow/gold numb
 
 void M_PrintWhite (int cx, int cy, const char *str)
 {
+	if (BDD3_GlyphsActive ()) // BDD3: one white font, UTF-8
+	{
+		Draw_String (cx, cy, str);
+		return;
+	}
 	while (*str)
 	{
 		M_DrawCharacter (cx, cy, *str);
@@ -493,7 +530,7 @@ void M_PrintHighlight(int x, int y, const char* str, const char* search, int sea
 	}
 
 	const char* match = q_strcasestr(str, search);
-	if (!match)
+	if (!match || BDD3_GlyphsActive ()) // BDD3: the font has no second colour to highlight with
 	{
 		M_Print(x, y, str);
 		return;
@@ -512,6 +549,33 @@ void M_PrintHighlight(int x, int y, const char* str, const char* search, int sea
 		M_DrawCharacter(x + (pos + searchlen + i) * 8, y, match[i + searchlen] ^ 128);
 }
 
+// BDD3: scrolls by UTF-8 characters
+static void M_PrintScrollText (int x, int y, int maxchars, const char *str, double time)
+{
+	const char	*s;
+	int			i, ofs, len = BDD3_CountChars (str);
+
+	if (len <= maxchars)
+	{
+		Draw_String (x, y, str);
+		return;
+	}
+	ofs = (int) floor (time * 4.0) % (len + 5);
+	if (ofs < 0)
+		ofs += len + 5;
+	for (s = str, i = 0; i < ofs && *s; i++)
+		BDD3_DecodeChar (&s);
+	for (i = 0; i < maxchars; i++)
+	{
+		BDD3_DrawGlyph (x + i * 8, y, ofs < len ? BDD3_DecodeChar (&s) : (unsigned) " /// "[ofs - len], 255, 255, 255);
+		if (++ofs >= len + 5)
+		{
+			ofs = 0;
+			s = str;
+		}
+	}
+}
+
 // TODO: smooth scrolling
 void M_PrintScroll(int x, int y, int maxwidth, const char* str, double time, qboolean color) // woods #modsmenu (iw)
 {
@@ -519,6 +583,12 @@ void M_PrintScroll(int x, int y, int maxwidth, const char* str, double time, qbo
 	int len = strlen(str);
 	int i, ofs;
 	char mask = color ? 128 : 0;
+
+	if (BDD3_GlyphsActive ())
+	{
+		M_PrintScrollText (x, y, maxchars, str, time);
+		return;
+	}
 
 	if (len <= maxchars)
 	{
@@ -555,7 +625,7 @@ void M_PrintScroll2(int x, int y, int maxwidth, const char* str, const char* str
 	// Create masked version of name
 	char masked_str[MAX_QPATH];
 	for (int i = 0; i < effective_len_str; i++)
-		masked_str[i] = (char)(str[i] ^ 128);
+		masked_str[i] = BDD3_GlyphsActive () ? str[i] : (char)(str[i] ^ 128);
 	masked_str[effective_len_str] = '\0';
 
 	// Calculate padding width (capped at 13)
@@ -569,6 +639,12 @@ void M_PrintScroll2(int x, int y, int maxwidth, const char* str, const char* str
 		q_snprintf(combined, sizeof(combined), "%-*s%s", padding_width, masked_str, str2);
 
 	int combined_len = (int)strlen(combined);
+
+	if (BDD3_GlyphsActive ())
+	{
+		M_PrintScrollText (x, y, maxchars, combined, time);
+		return;
+	}
 
 	// Non-scrolling display if text fits
 	if (combined_len <= maxchars) {
@@ -602,6 +678,12 @@ void M_PrintHighlightScroll2(int x, int y, int maxwidth,
 {
 	// How many visible characters fit on one line
 	int maxchars = maxwidth / 8;
+
+	if (BDD3_GlyphsActive ())
+	{
+		M_PrintScroll2 (x, y, maxwidth, str, str2, time);
+		return;
+	}
 
 	// Safe string handling for name portion
 	char name_str[256];
@@ -725,6 +807,12 @@ void M_PrintHighlightScroll(int x, int y, int maxwidth, const char* str, const c
 {
     int maxchars = maxwidth / 8;
     int len_str = strlen(str);
+
+    if (BDD3_GlyphsActive ())
+    {
+        M_PrintScrollText (x, y, maxchars, str, time);
+        return;
+    }
 
     // Copy the original string without masking
     char name_str[MAX_CHAT_SIZE_EX];
@@ -1237,6 +1325,7 @@ enum // woods #modsmenu (iw)
 	MAIN_OPTIONS,
 	MAIN_MODS,
 	MAIN_DEMOS, // woods #demosmenu
+	MAIN_LORE, // BDD3
 	MAIN_HELP,
 	MAIN_QUIT,
 
@@ -1274,54 +1363,34 @@ void M_Menu_Main_f (void)
 	IN_UpdateGrabs();
 }
 
-void M_Main_Draw (void) // woods #modsmenu #demosmenu (iw)
+void M_Main_Draw (void) // BDD3
 {
-	int cursor, f;
-	qpic_t* p;
+	int row = 0, dot = 0;
 
-	M_DrawTransPic(16, 4, Draw_CachePic("gfx/qplaque.lmp"));
-	p = Draw_CachePic("gfx/ttl_main.lmp");
-	M_DrawPic((320 - p->width) / 2, 4, p);
-
-	p = Draw_CachePic("gfx/mainmenu.lmp");
-	int split = 60;
-	int offset = 0;
-
-	if (m_main_mods && m_main_demos) // both mods and demos
+	M_DrawPlaque ();
+	M_BeginBigItems ();
+	for (int i = 0; i < MAIN_ITEMS; i++)
 	{
-		M_DrawSubpic(72, 32, p, 0, 0, p->width, split);
-		M_DrawTransPic(72, 32 + split, Draw_CachePic("gfx/menumods.lmp"));
-		M_DrawTransPic(72, 52 + split, Draw_CachePic("gfx/menudemos.lmp"));
-		M_DrawSubpic(72, 72 + split, p, 0, split, p->width, p->height - split);
+		const char *text = NULL;
+		switch (i)
+		{
+		case MAIN_SINGLEPLAYER:	text = M_Loc ("$menu_single_player", "SINGLE PLAYER"); break;
+		case MAIN_MULTIPLAYER:	text = M_Loc ("$menu_multiplayer", "MULTIPLAYER"); break;
+		case MAIN_OPTIONS:		text = M_Loc ("$menu_options", "OPTIONS"); break;
+		case MAIN_MODS:			text = m_main_mods ? M_Loc ("$menu_allmods", "Mods") : NULL; break;
+		case MAIN_DEMOS:		text = m_main_demos ? M_Loc ("$menu_demos", "Demos") : NULL; break;
+		case MAIN_LORE:			text = M_Loc ("$menu_lore", "LORE"); break;
+		case MAIN_HELP:			text = M_Loc ("$menu_how_to_play", "HOW TO PLAY"); break;
+		case MAIN_QUIT:			text = M_Loc ("$menu_quit", "QUIT"); break;
+		}
+		if (!text)
+			continue;
+		if (i == m_main_cursor)
+			dot = row;
+		M_DrawBigItem (row++, text);
 	}
-	
-	else if (m_main_mods && !m_main_demos) // only mods
-	{
-		M_DrawSubpic(72, 32 + offset, p, 0, 0, p->width, split);
-		M_DrawTransPic(72, 32 + offset + split, Draw_CachePic("gfx/menumods.lmp"));
-		M_DrawSubpic(72, 32 + offset + split + 20, p, 0, split, p->width, p->height - split);
-		offset += split + 20; // Adjust offset if needed for further items
-	}
-
-	else if (m_main_demos && !m_main_mods) // only demos
-	{
-		M_DrawSubpic(72, 32 + offset, p, 0, 0, p->width, split);
-		M_DrawTransPic(72, 32 + offset + split, Draw_CachePic("gfx/menudemos.lmp"));
-		M_DrawSubpic(72, 32 + offset + split + 20, p, 0, split, p->width, p->height - split);
-		offset += split + 20; // Adjust offset if needed for further items
-	}
-
-	else
-		M_DrawTransPic(72, 32, Draw_CachePic("gfx/mainmenu.lmp")); // neither mods nor demos
-
-	f = (int)(realtime * 10) % 6;
-	cursor = m_main_cursor;
-
-	// Adjust cursor position based on mods and demos activation
-	if (!m_main_mods && cursor > MAIN_MODS) cursor--;
-	if (!m_main_demos && cursor >= MAIN_DEMOS) cursor--;
-
-	M_DrawTransPic(54, 32 + cursor * 20, Draw_CachePic(va("gfx/menudot%i.lmp", f + 1)));
+	M_EndBigItems ();
+	M_DrawDot (dot);
 }
 
 static double m_lastkey_time;
@@ -1457,6 +1526,10 @@ void M_Main_Key (int key) // woods #modsmenu #demosmenu (iw)
 			M_Menu_Options_f ();
 			break;
 
+		case MAIN_LORE: // BDD3
+			M_Menu_Lore_f ();
+			break;
+
 		case MAIN_HELP:
 			M_Menu_Help_f ();
 			break;
@@ -1493,7 +1566,34 @@ Singleplayer Menu
 
 qboolean m_singleplayer_showlevels;
 int	m_singleplayer_cursor;
-#define	SINGLEPLAYER_ITEMS	(3 + m_singleplayer_showlevels)
+#define	SINGLEPLAYER_ITEMS	(6 + m_singleplayer_showlevels)
+
+enum // BDD3
+{
+	SP_NEWGAME,
+	SP_LOAD,
+	SP_QUICKLOAD,
+	SP_SAVE,
+	SP_CAMPAIGN,
+	SP_LEVELS, // skipped if there are no extra maps
+	SP_HORDE,
+};
+
+static qboolean m_skill_startmap; // BDD3: "new game", so the skill menu starts the start map
+
+static int M_SinglePlayer_Item (int row)
+{
+	return row >= SP_LEVELS && !m_singleplayer_showlevels ? row + 1 : row;
+}
+
+static void M_SinglePlayer_Select (int item)
+{
+	if (item == SP_HORDE)
+		m_singleplayer_cursor = SINGLEPLAYER_ITEMS - 1;
+	else if (item != SP_LEVELS || m_singleplayer_showlevels)
+		m_singleplayer_cursor = item;
+	S_LocalSound ("misc/menu1.wav");
+}
 
 
 void M_Menu_SinglePlayer_f (void)
@@ -1509,30 +1609,32 @@ void M_Menu_SinglePlayer_f (void)
 }
 
 
-void M_SinglePlayer_Draw (void)
+void M_SinglePlayer_Draw (void) // BDD3
 {
-	int		f;
-	qpic_t	*p;
-
-	M_DrawTransPic (16, 4, Draw_CachePic ("gfx/qplaque.lmp") );
-	p = Draw_CachePic ("gfx/ttl_sgl.lmp");
-	M_DrawPic ( (320-p->width)/2, 4, p);
-	M_DrawTransPic (72, 32, Draw_CachePic ("gfx/sp_menu.lmp") );
-	if (m_singleplayer_showlevels)
-		M_DrawTransPic(72, 92, Draw_CachePic("gfx/sp_maps.lmp"));
-
-	f = (int)(realtime * 10)%6;
-
-	M_DrawTransPic (54, 32 + m_singleplayer_cursor * 20,Draw_CachePic( va("gfx/menudot%i.lmp", f+1 ) ) );
+	M_DrawPlaque ();
+	M_DrawLocTitle (4, M_Loc ("$menu_single_player", "SINGLE PLAYER"));
+	M_BeginBigItems ();
+	for (int i = 0; i < SINGLEPLAYER_ITEMS; i++)
+	{
+		const char *text = "";
+		switch (M_SinglePlayer_Item (i))
+		{
+		case SP_NEWGAME:	text = M_Loc ("$menu_new_game", "New Game"); break;
+		case SP_LOAD:		text = M_Loc ("$menu_load_game", "LOAD GAME"); break;
+		case SP_QUICKLOAD:	text = M_Loc ("$menu_load_quicksave", "Load Quicksave"); break;
+		case SP_SAVE:		text = M_Loc ("$menu_save_game", "SAVE GAME"); break;
+		case SP_CAMPAIGN:	text = M_Loc ("$menu_campaign", "campaign"); break;
+		case SP_LEVELS:		text = M_Loc ("$menu_levels", "LEVELS"); break;
+		case SP_HORDE:		text = M_Loc ("$menu_horde", "horde"); break;
+		}
+		M_DrawBigItem (i, text);
+	}
+	M_EndBigItems ();
+	M_DrawDot (m_singleplayer_cursor);
 }
-
-static double sp_lastkey_time;  // For single player menu
-static qboolean sp_key_was_l;   // For "le"/"lo" detection
 
 void M_SinglePlayer_Key (int key)
 {
-	double time_since_l;
-
 	switch (key)
 	{
 	case K_ESCAPE:
@@ -1544,67 +1646,37 @@ void M_SinglePlayer_Key (int key)
 
 	case 'n':
 	case 'N':
-		sp_key_was_l = false;
-		m_singleplayer_cursor = 0;  // New Game
-		S_LocalSound("misc/menu1.wav");
+		M_SinglePlayer_Select (SP_NEWGAME);
 		break;
 
 	case 'l':
-	case 'L':
-		if (m_singleplayer_cursor == 1)  // If already on Load
-		{
-			if (m_singleplayer_showlevels)
-			{
-				m_singleplayer_cursor = 3;  // Go to Levels
-				S_LocalSound("misc/menu1.wav");
-			}
-		}
-		else
-		{
-			sp_lastkey_time = realtime;
-			sp_key_was_l = true;
-			m_singleplayer_cursor = 1;  // Load Game
-			S_LocalSound("misc/menu1.wav");
-		}
+	case 'L': // BDD3: load game, quicksave, levels
+		M_SinglePlayer_Select (m_singleplayer_cursor == SP_LOAD ? SP_QUICKLOAD :
+			m_singleplayer_cursor == SP_QUICKLOAD && m_singleplayer_showlevels ? SP_LEVELS : SP_LOAD);
 		break;
 
-	case 'o':
-	case 'O':
-		time_since_l = realtime - sp_lastkey_time;
-		if (sp_key_was_l && time_since_l < 0.5)  // 500ms window to type 'lo'
-		{
-			m_singleplayer_cursor = 1;  // Always go to Load when 'lo' is typed
-			S_LocalSound("misc/menu1.wav");
-		}
-		sp_key_was_l = false;  // Reset the flag
-		break;
-
-	case 'e':
-	case 'E':
-		time_since_l = realtime - sp_lastkey_time;
-		if (sp_key_was_l && time_since_l < 0.5 && m_singleplayer_showlevels)  // 500ms window to type 'le'
-		{
-			m_singleplayer_cursor = 3;  // Always go to Levels when 'le' is typed
-			S_LocalSound("misc/menu1.wav");
-		}
-		sp_key_was_l = false;  // Reset the flag
-		break;
 	case 's':
 	case 'S':
-		sp_key_was_l = false;
-		m_singleplayer_cursor = 2;  // Save Game
-		S_LocalSound("misc/menu1.wav");
+		M_SinglePlayer_Select (SP_SAVE);
+		break;
+
+	case 'c':
+	case 'C':
+		M_SinglePlayer_Select (SP_CAMPAIGN);
+		break;
+
+	case 'h':
+	case 'H':
+		M_SinglePlayer_Select (SP_HORDE);
 		break;
 
 	case K_DOWNARROW:
-		sp_key_was_l = false;
 		S_LocalSound ("misc/menu1.wav");
 		if (++m_singleplayer_cursor >= SINGLEPLAYER_ITEMS)
 			m_singleplayer_cursor = 0;
 		break;
 
 	case K_UPARROW:
-		sp_key_was_l = false;
 		S_LocalSound ("misc/menu1.wav");
 		if (--m_singleplayer_cursor < 0)
 			m_singleplayer_cursor = SINGLEPLAYER_ITEMS - 1;
@@ -1614,35 +1686,44 @@ void M_SinglePlayer_Key (int key)
 	case K_KP_ENTER:
 	case K_ABUTTON:
 	case K_MOUSE1: // woods #mousemenu
-		sp_key_was_l = false;
 		m_entersound = true;
 
-		switch (m_singleplayer_cursor)
+		switch (M_SinglePlayer_Item (m_singleplayer_cursor)) // BDD3
 		{
-		case 0:
-			if (sv.active)
-				if (!SCR_ModalMessage("Are you sure you want to\nstart a new game?\n", 0.0f))
-					break;
-			key_dest = key_game;
-			IN_UpdateGrabs();
-			if (sv.active)
-				Cbuf_AddText ("disconnect\n");
-			Cbuf_AddText ("maxplayers 1\n");
-			Cbuf_AddText ("samelevel 0\n"); //spike -- you'd be amazed how many qw players have this setting breaking their singleplayer experience...
-			Cbuf_AddText ("deathmatch 0\n"); //johnfitz
-			Cbuf_AddText ("coop 0\n"); //johnfitz
-			Cbuf_AddText ("startmap_sp\n");
+		case SP_NEWGAME:
+			if (sv.active && !SCR_ModalMessage (M_Loc ("$msg_are_you_sure_new", "Are you sure you want to\nstart a new game?\n"), 0.0f))
+				break;
+			M_Menu_Skill_f ();
+			m_skill_startmap = true;
 			break;
 
-		case 1:
-			M_Menu_Load_f ();
+		case SP_LOAD:
+			if (!M_HordeBlocksSaves ())
+				M_Menu_Load_f ();
 			break;
 
-		case 2:
-			M_Menu_Save_f ();
+		case SP_QUICKLOAD:
+			if (M_HordeBlocksSaves ())
+				break;
+			if (SCR_ModalMessage (M_Loc ("$msg_are_you_sure_loadquick", "Load the quicksave? (y/n)"), 0.0f))
+				Cbuf_AddText ("load quick.sav\n");
 			break;
-		case 3:
-			Cbuf_AddText("menu_maps\n");
+
+		case SP_SAVE:
+			if (!M_HordeBlocksSaves ())
+				M_Menu_Save_f ();
+			break;
+
+		case SP_CAMPAIGN:
+			M_Menu_Campaign_f ();
+			break;
+
+		case SP_LEVELS:
+			Cbuf_AddText ("menu_maps\n");
+			break;
+
+		case SP_HORDE:
+			M_Menu_Horde_f ();
 			break;
 		}
 		break;
@@ -1832,10 +1913,9 @@ void M_Menu_Save_f (void)
 }
 
 
-static void M_DrawSaveSlots (const char* title_pic)
+static void M_DrawSaveSlots (const char* title)
 {
-	qpic_t* p = Draw_CachePic(title_pic);
-	M_DrawPic((320 - p->width) / 2, 4, p);
+	M_DrawLocTitle (4, title); // BDD3
 
 	for (int i = 0; i < MAX_SAVEGAMES - 1; i++)
 	{
@@ -1846,7 +1926,7 @@ static void M_DrawSaveSlots (const char* title_pic)
 	if (save_entries[load_cursor].loadable)
 	{
 		char info[128];
-		M_Print(16, 32 + 8 * (MAX_SAVEGAMES - 1) + 4, "last save:");
+		M_Print(16, 32 + 8 * (MAX_SAVEGAMES - 1) + 4, M_Loc ("$menu_last_save", "last save:"));
 		q_snprintf(info, sizeof(info), "%s (%s)",
 			save_entries[load_cursor].date,
 			save_entries[load_cursor].mapname);
@@ -1860,12 +1940,12 @@ static void M_DrawSaveSlots (const char* title_pic)
 
 void M_Load_Draw (void)
 {
-	M_DrawSaveSlots ("gfx/p_load.lmp");
+	M_DrawSaveSlots (M_Loc ("$menu_load_game", "LOAD GAME"));
 }
 
 void M_Save_Draw (void)
 {
-	M_DrawSaveSlots ("gfx/p_save.lmp");
+	M_DrawSaveSlots (M_Loc ("$menu_save_game", "SAVE GAME"));
 }
 
 
@@ -2094,7 +2174,7 @@ void M_Maps_Draw(void)
     else
         M_Ticker_Update(&mapsmenu.ticker);
 
-    Draw_String(x, y - 28, "Maps");
+    Draw_String(x, y - 28, M_Loc ("$menu_maps", "Maps"));
     M_DrawQuakeBar(x - 8, y - 16, cols + 2);
 
     M_List_GetVisibleRange(&mapsmenu.list, &firstvis, &numvis);
@@ -2319,6 +2399,7 @@ void M_SetSkillMenuMap(const char* name)
 	q_strlcpy(m_skill_mapname, name, sizeof(m_skill_mapname));
 	if (!Mod_LoadMapDescription(m_skill_maptitle, sizeof(m_skill_maptitle), name) || !m_skill_maptitle[0])
 		q_strlcpy(m_skill_maptitle, name, sizeof(m_skill_maptitle));
+	m_skill_startmap = false; // BDD3
 }
 
 void M_Menu_Skill_f(void)
@@ -2337,46 +2418,27 @@ void M_Menu_Skill_f(void)
 	m_skill_numoptions = 4;
 }
 
-void M_Skill_Draw(void)
+void M_Skill_Draw(void) // BDD3
 {
-	int		x, y, f;
-	qpic_t* p;
-
-	M_DrawTransPic(16, 4, Draw_CachePic("gfx/qplaque.lmp"));
-	p = Draw_CachePic(m_skill_usecustomtitle ? "gfx/p_skill.lmp" : "gfx/ttl_sgl.lmp");
-	M_DrawPic((320 - p->width) / 2, 4, p);
-
-	x = 72;
-	y = 32;
-
-	M_Ticker_Update(&m_skill_ticker);
-	M_PrintScroll(x, 32, 30 * 8, m_skill_maptitle, m_skill_ticker.scroll_time, false);
-
-	y += 16;
-
-	if (m_skill_usegfx)
+	static const char* const skills[][2] =
 	{
-		M_DrawTransPic(x, y, Draw_CachePic("gfx/skillmenu.lmp"));
-		if (m_skill_cursor < 4)
-			M_DrawQuakeCursor(x - 18, y + m_skill_cursor * 20);
-		y += 4 * 20;
-	}
-	else
-	{
-		static const char* const skills[] =
-		{
-			"EASY",
-			"NORMAL",
-			"HARD",
-			"NIGHTMARE",
-		};
+		{"$menu_easy", "EASY"},
+		{"$menu_normal", "NORMAL"},
+		{"$menu_hard", "HARD"},
+		{"$menu_nightmare", "NIGHTMARE"},
+	};
 
-		for (f = 0; f < 4; f++)
-			M_Print(x, y + f * 16 + 2, skills[f]);
-		if (m_skill_cursor < 4)
-			M_DrawArrowCursor(x - 16, y + m_skill_cursor * 16 + 4);
-		y += 4 * 16;
+	M_DrawPlaque ();
+	M_DrawLocTitle (4, M_Loc ("$menu_skills", "SKILLS"));
+
+	if (!m_skill_startmap)
+	{
+		M_Ticker_Update(&m_skill_ticker);
+		M_PrintScroll(72, 32, 30 * 8, m_skill_maptitle, m_skill_ticker.scroll_time, false);
 	}
+	for (int f = 0; f < 4; f++)
+		M_Print(72, 50 + f * 16, M_Loc (skills[f][0], skills[f][1]));
+	M_DrawArrowCursor(56, 50 + m_skill_cursor * 16);
 }
 
 static double skill_last_key_time = 0.0; // Tracks last key time for 'ni' combo
@@ -2463,7 +2525,10 @@ void M_Skill_Key(int key)
 		Cbuf_AddText("maxplayers 1\n");
 		Cbuf_AddText("deathmatch 0\n"); //johnfitz
 		Cbuf_AddText("coop 0\n"); //johnfitz
-		Cbuf_AddText(va("map \"%s\"\n", m_skill_mapname));
+		if (m_skill_startmap) // BDD3
+			Cbuf_AddText("samelevel 0\nstartmap_sp\n");
+		else
+			Cbuf_AddText(va("map \"%s\"\n", m_skill_mapname));
 		break;
 	}
 }
@@ -2471,7 +2536,7 @@ void M_Skill_Key(int key)
 void M_Skill_Mousemove(int cx, int cy)
 {
 	int ybase = 48;
-	int itemheight = m_skill_usegfx ? 20 : 16;
+	int itemheight = 16;
 
 	M_UpdateCursor(cy, ybase, itemheight, 4, &m_skill_cursor);
 
@@ -2501,19 +2566,20 @@ extern char	lastmphost[NET_NAMELEN]; // woods - connected server address
 void M_MultiPlayer_Draw (void)
 {
 	int		f, i; // woods
-	qpic_t	*p;
 
-	M_DrawTransPic (16, 4, Draw_CachePic ("gfx/qplaque.lmp") );
-	p = Draw_CachePic ("gfx/p_multi.lmp");
-	M_DrawPic ( (320-p->width)/2, 4, p);
-	M_DrawTransPic (72, 32, Draw_CachePic ("gfx/mp_menu.lmp") );
+	M_DrawPlaque (); // BDD3
+	M_DrawLocTitle (4, M_Loc ("$menu_multiplayer", "MULTIPLAYER"));
+	M_BeginBigItems ();
+	M_DrawBigItem (0, M_Loc ("$menu_join_a_game", "JOIN A GAME"));
+	M_DrawBigItem (1, M_Loc ("$menu_new_game", "New Game"));
+	M_DrawBigItem (2, M_Loc ("$menu_setup", "SETUP"));
+	M_EndBigItems ();
 
-	f = (int)(realtime * 10)%6;
 	i = 24;
 	if (strlen(lastmphost) > i)
 		i = (strlen(lastmphost));
 
-	M_DrawTransPic (54, 32 + m_multiplayer_cursor * 20,Draw_CachePic( va("gfx/menudot%i.lmp", f+1 ) ) );
+	M_DrawDot (m_multiplayer_cursor);
 
 	
 	if (cl.maxclients > 1 && cls.state == ca_connected && !cls.demoplayback) // woods, give some extra info in mp menu
@@ -2531,7 +2597,7 @@ void M_MultiPlayer_Draw (void)
 
 	if (ipxAvailable || ipv4Available || ipv6Available)
 		return;
-	M_PrintWhite ((320/2) - ((27*8)/2), 148, "No Communications Available");
+	M_PrintWhite ((320/2) - ((27*8)/2), 148, M_Loc ("$menu_no_communications_available", "No Communications Available"));
 }
 
 
@@ -2824,31 +2890,30 @@ void M_Setup_Draw (void)
 	}
 
 	M_DrawTransPic (16, 4, Draw_CachePic ("gfx/qplaque.lmp") );
-	p = Draw_CachePic ("gfx/p_multi.lmp");
-	M_DrawPic ( (320-p->width)/2, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_multiplayer", "MULTIPLAYER")); // BDD3
 
-	M_Print (64, 40, "Hostname");
+	M_Print (64, 40, M_Loc ("$menu_hostname", "Hostname"));
 	M_DrawTextBox (160, 32, 16, 1);
 	M_Print (168, 40, setup_hostname);
 
-	M_Print (64, 56, "Your name");
+	M_Print (64, 56, M_Loc ("$menu_your_name", "Your name"));
 	M_DrawTextBox (160, 48, 16, 1);
 	M_PrintWhite (168, 56, setup_myname); // woods change to white #namemaker
 
-	M_Print(64, 72, "Name Maker"); // woods #namemaker
+	M_Print(64, 72, M_Loc ("$menu_name_maker", "Name Maker")); // woods #namemaker
 
-	M_Print (64, 88, "Shirt -"); // woods 80 to 104 #namemaker #showcolornum
+	M_Print (64, 88, M_Loc ("$menu_shirt_dash", "Shirt -")); // woods 80 to 104 #namemaker #showcolornum
 	M_PrintWhite (126, 88, CL_PLColours_ToString (setup_top)); // woods #showcolornum
 	M_DrawColorBar_Top (64, 94, atoi(CL_PLColours_ToString (setup_top))); // woods #colorbar
-	M_Print (64, 112, "Pants -"); // woods 104 to 128 #namemaker #showcolornum
+	M_Print (64, 112, M_Loc ("$menu_pants_dash", "Pants -")); // woods 104 to 128 #namemaker #showcolornum
 	M_PrintWhite (126, 112, CL_PLColours_ToString (setup_bottom)); // woods #showcolornum
 	M_DrawColorBar_Bot (64, 118, atoi(CL_PLColours_ToString (setup_bottom))); // woods #colorbar
 
 	if (!rgbactive && (setup_cursor == 3 || setup_cursor == 4)) // woods
-		M_PrintRGBA (64, 170, "+shift for RGB colors", CL_PLColours_Parse ("0xffffff"), 0.6f, false); // woods
+		M_PrintRGBA (64, 170, M_Loc ("$menu_shift_for_rgb_colors", "+shift for RGB colors"), CL_PLColours_Parse ("0xffffff"), 0.6f, false); // woods
 
 	M_DrawTextBox (64, 142, 14, 1);  // woods 140 to 152 #namemaker
-	M_Print (72, 150, "Accept Changes"); // woods #colorbar
+	M_Print (72, 150, M_Loc ("$menu_accept_changes", "Accept Changes")); // woods #colorbar
 
 	p = Draw_CachePic ("gfx/bigbox.lmp");
 	M_DrawTransPic (196, 77, p); // woods #colorbar
@@ -3132,7 +3197,7 @@ void M_NameMaker_Draw (void)
 {
 	int	x, y;
 
-	M_Print(48, 16, "Your name");
+	M_Print(48, 16, M_Loc ("$menu_your_name", "Your name"));
 	M_DrawTextBox(120, 8, 16, 1);
 	M_PrintWhite(128, 16, namemaker_name);
 
@@ -3140,7 +3205,7 @@ void M_NameMaker_Draw (void)
 		for (x = 0; x < NAMEMAKER_TABLE_SIZE; x++)
 			M_DrawCharacter(32 + (16 * x), 40 + (8 * y), NAMEMAKER_TABLE_SIZE * y + x);
 
-	M_PrintWhite(32, 48 + 8 * NAMEMAKER_TABLE_SIZE, "Web Name Maker");
+	M_PrintWhite(32, 48 + 8 * NAMEMAKER_TABLE_SIZE, M_Loc ("$menu_web_name_maker", "Web Name Maker"));
 
 	if (namemaker_cursor_y == NAMEMAKER_TABLE_SIZE)
 		M_DrawCharacter(24, 48 + 8 * NAMEMAKER_TABLE_SIZE, 12 + ((int)(realtime * 4) & 1));
@@ -3381,8 +3446,7 @@ void M_Net_Draw (void)
 	qpic_t	*p;
 
 	M_DrawTransPic (16, 4, Draw_CachePic ("gfx/qplaque.lmp") );
-	p = Draw_CachePic ("gfx/p_multi.lmp");
-	M_DrawPic ( (320-p->width)/2, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_multiplayer", "MULTIPLAYER")); // BDD3
 
 	f = 32;
 
@@ -3472,6 +3536,7 @@ enum
 {
 	OPT_CUSTOMIZE = 0,
 	OPT_MOUSE,
+	OPT_CONTROLLER, // BDD3
 	OPT_VIDEO,
 	OPT_GRAPHICS,
 	OPT_SOUND,
@@ -3482,7 +3547,7 @@ enum
 	OPT_SPACE,       // Spacer
 	OPT_MENUSCALE,
 	OPT_CONSOLE,
-	OPT_RESETCONFIG,
+	OPT_LANGUAGES, // BDD3: takes the place of OPT_RESETCONFIG
 	OPTIONS_ITEMS
 };
 
@@ -3574,9 +3639,9 @@ void M_DrawCheckbox (int x, int y, int on)
 		M_DrawCharacter (x, y, 129);
 #endif
 	if (on)
-		M_Print (x, y, "on");
+		M_Print (x, y, M_Loc ("$menu_on", "on"));
 	else
-		M_Print (x, y, "off");
+		M_Print (x, y, M_Loc ("$menu_off", "off"));
 }
 
 qboolean M_SetSliderValue(int option, float f) // woods #mousemenu
@@ -3647,8 +3712,7 @@ void M_Options_Draw (void)
 		M_ReleaseSliderGrab();
 
 	M_DrawTransPic (16, 4, Draw_CachePic ("gfx/qplaque.lmp") );
-	p = Draw_CachePic ("gfx/p_option.lmp");
-	M_DrawPic ( (320-p->width)/2, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_options", "OPTIONS")); // BDD3
 
 	// Draw menu items with search highlighting if active
 	for (int i = 0; i < OPTIONS_ITEMS; i++)
@@ -3659,36 +3723,38 @@ void M_Options_Draw (void)
 		// Get menu item text based on index
 		switch (i) {
 		case OPT_CUSTOMIZE:
-			text = "             Key Setup   ...";
+			text = M_Loc ("$menu_keysetup", "             Key Setup   ...");
 			break;
 		case OPT_MOUSE:
-			text = "                 Mouse   ...";
+			text = M_Loc ("$menu_mouse", "                 Mouse   ...");
+			break;
+		case OPT_CONTROLLER: // BDD3
+			text = M_Loc ("$menu_controller", "            Controller");
 			break;
 		case OPT_VIDEO:
 			if (vid_menudrawfn)
-			text = "               Display   ...";
+			text = M_Loc ("$menu_display", "               Display   ...");
 			break;
 		case OPT_GRAPHICS:
 			if (vid_menudrawfn)
-			text = "              Graphics   ...";
+			text = M_Loc ("$menu_graphics", "              Graphics   ...");
 			break;
 		case OPT_SOUND:
-			text = "                 Sound   ...";
+			text = M_Loc ("$menu_sound", "                 Sound   ...");
 			break;
 		case OPT_GAME:
-			text = "                  Game   ...";
+			text = M_Loc ("$menu_game", "                  Game   ...");
 			break;
 		case OPT_HUD:
-			text = "                   HUD   ...";
+			text = M_Loc ("$menu_hud", "                   HUD   ...");
 			break;
 		case OPT_CONSOLEM:
-			text = "               Console   ...";
+			text = M_Loc ("$menu_consolem", "               Console   ...");
 			break;
-		case OPT_EXTRAS:
-			text = "                  Misc   ...";
+		case OPT_EXTRAS: // BDD3: selectable but not drawn, as on PC
 			break;
 		case OPT_MENUSCALE:
-			text = "            Menu Scale";
+			text = M_Loc ("$menu_menuscale", "            Menu Scale");
 			if (slider_grab && options_cursor == OPT_MENUSCALE)
 			{
 				r = (pending_scale_value - 1) / 5;
@@ -3701,10 +3767,10 @@ void M_Options_Draw (void)
 			}
 			break;
 		case OPT_CONSOLE:
-			text = "          Goto Console";
+			text = M_Loc ("$menu_console", "          Goto Console");
 			break;
-		case OPT_RESETCONFIG:
-			text = "          Reset Config   ...";
+		case OPT_LANGUAGES: // BDD3
+			text = M_Loc ("$menu_languages", "languages");
 			break;
 		}
 
@@ -3750,29 +3816,31 @@ static const char* M_Options_GetItemText(int index)
 	switch (index)
 	{
 	case OPT_CUSTOMIZE:
-		return "             Key Setup   ...";
+		return M_Loc ("$menu_keysetup", "             Key Setup   ...");
 	case OPT_MOUSE:
-		return "                 Mouse   ...";
+		return M_Loc ("$menu_mouse", "                 Mouse   ...");
+	case OPT_CONTROLLER: // BDD3
+		return M_Loc ("$menu_controller", "            Controller");
 	case OPT_VIDEO:
-		return "               Display   ...";
+		return M_Loc ("$menu_display", "               Display   ...");
 	case OPT_GRAPHICS:
-		return "              Graphics   ...";
+		return M_Loc ("$menu_graphics", "              Graphics   ...");
 	case OPT_SOUND:
-		return "                 Sound   ...";
+		return M_Loc ("$menu_sound", "                 Sound   ...");
 	case OPT_GAME:
-		return "                  Game   ...";
+		return M_Loc ("$menu_game", "                  Game   ...");
 	case OPT_HUD:
-		return "                   HUD   ...";
+		return M_Loc ("$menu_hud", "                   HUD   ...");
 	case OPT_CONSOLEM:
-		return "               Console   ...";
+		return M_Loc ("$menu_consolem", "               Console   ...");
 	case OPT_EXTRAS:
 		return "                  Misc   ...";
 	case OPT_MENUSCALE:
-		return "            Menu Scale";
+		return M_Loc ("$menu_menuscale", "            Menu Scale");
 	case OPT_CONSOLE:
-		return "          Goto Console";
-	case OPT_RESETCONFIG:
-		return "         Reset Config   ...";
+		return M_Loc ("$menu_console", "          Goto Console");
+	case OPT_LANGUAGES: // BDD3
+		return M_Loc ("$menu_languages", "languages");
 
 	default:
 		return "";
@@ -3867,6 +3935,9 @@ void M_Options_Key (int k)
 		case OPT_MOUSE:
 			M_Menu_Mouse_f();
 			break;
+		case OPT_CONTROLLER: // BDD3
+			M_Menu_Controller_f();
+			break;
 		case OPT_VIDEO:
 			M_Menu_Video_f();
 			break;
@@ -3892,8 +3963,8 @@ void M_Options_Key (int k)
 			m_state = m_none;
 			Con_ToggleConsole_f ();
 			break;
-		case OPT_RESETCONFIG:
-			M_Menu_ResetConfig_f();
+		case OPT_LANGUAGES: // BDD3
+			M_Menu_Languages_f();
 			break;
 		default:
 			M_AdjustSliders (1);
@@ -4298,12 +4369,11 @@ void M_Keys_Draw(void)
 	int firstvis, numvis, x, y, cols;
 	qpic_t* p;
 
-	p = Draw_CachePic("gfx/ttl_cstm.lmp");
-	M_DrawPic((320 - p->width) / 2, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_customize", "CUSTOMIZE")); // BDD3
 	if (bind_grab)
-		M_Print(12, 32, "press a key or button for this action");
+		M_Print(12, 32, M_Loc ("$menu_presskey", "press a key or button for this action"));
 	else
-		M_Print(18, 32, "enter to change, backspace to clear");
+		M_Print(18, 32, M_Loc ("$menu_editbind", "enter to change, backspace to clear"));
 
 	x = 0;
 	y = 48;
@@ -4626,14 +4696,14 @@ static const char* M_Mouse_GetItemText(int index)
 	switch (index)
 	{
 	case MOUSE_SPEED:
-		return "Mouse Speed";
+		return M_Loc ("$menu_mouse_speed", "Mouse Speed");
 	case MOUSE_INVERT:
-		return "Invert Mouse";
+		return M_Loc ("$menu_invert_mouse", "Invert Mouse");
 	case MOUSE_ALWAYSMLOOK:
-		return "Mouse Look";
+		return M_Loc ("$menu_mouse_look", "Mouse Look");
 #ifdef MACOS_X_ACCELERATION_HACK
 	case MOUSE_ACCELERATION:
-		return "Acceleration";
+		return M_Loc ("$menu_acceleration", "Acceleration");
 #endif
 	default:
 		q_snprintf(buffer, sizeof(buffer), "Unknown Item %d", index);
@@ -4703,10 +4773,9 @@ void M_Mouse_Draw(void)
 	float r;
 	enum mouse_e i;
 
-	p = Draw_CachePic("gfx/p_option.lmp");
-	M_DrawPic((320 - p->width) / 2, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_options", "OPTIONS")); // BDD3
 
-	const char* title = "Mouse Options";
+	const char* title = M_Loc ("$menu_mouse_title", "Mouse Options");
 	M_PrintWhite((320 - 8 * strlen(title)) / 2, 32, title);
 
 	for (i = 0; i < MOUSE_ITEMS; i++)
@@ -4718,33 +4787,33 @@ void M_Mouse_Draw(void)
 		switch (i)
 		{
 		case MOUSE_SPEED:
-			text = "     Sensitivity";
+			text = M_Loc ("$menu_mouse_sensitivity", "     Sensitivity");
 			r = (sensitivity.value - 1) / 19;
 			M_DrawSlider(186, y, r, sensitivity.value, "%.1f");
 			break;
 
 		case MOUSE_INVERT:
-			text = "    Invert Mouse";
+			text = M_Loc ("$menu_mouse_invert", "    Invert Mouse");
 			M_DrawCheckbox(178, y, m_pitch.value < 0);
 			break;
 
 		case MOUSE_ALWAYSMLOOK:
-			text = "      Mouse Look";
+			text = M_Loc ("$menu_mouse_look", "      Mouse Look");
 			M_DrawCheckbox(178, y, in_mlook.state & 1);
 			break;
 
 		case MOUSE_PITCHMODE:
-			text = "      Pitch Mode";
+			text = M_Loc ("$menu_mouse_pitchmode", "      Pitch Mode");
 			// Check current pitch settings to determine mode
 			if (cl_maxpitch.value >= 89)
-				value = "qs (straight up/down)";
+				value = M_Loc ("$menu_mouse_pitch_qs", "qs (straight up/down)");
 			else
-				value = "traditional ";
+				value = M_Loc ("$menu_mouse_pitch_trad", "traditional ");
 			M_Print(178, y, value);
 			break;
 #ifdef MACOS_X_ACCELERATION_HACK
 		case MOUSE_ACCELERATION:
-			text = "    Acceleration";
+			text = M_Loc ("$menu_mouse_acceleration", "    Acceleration");
 			M_DrawCheckbox(178, y, !in_disablemacosxmouseaccel.value);
 			break;
 #endif
@@ -5053,33 +5122,33 @@ static const char* M_Graphics_GetItemText(int index)
 	switch (index)
 	{
 	case GRAPHICS_BRIGHTNESS:
-		return "Brightness";
+		return M_Loc ("$menu_graphics_brightness", "Brightness");
 	case GRAPHICS_CONTRAST:
-		return "Contrast";
+		return M_Loc ("$menu_graphics_contrast", "Contrast");
 	case GRAPHICS_FILTERING:
-		return "Texture Filtering";
+		return M_Loc ("$menu_graphics_filtering", "Texture Filtering");
 	case GRAPHICS_ANTIALIASING:
-		return "Screen Anti-Aliasing";
+		return M_Loc ("$menu_graphics_antialiasing", "Screen Anti-Aliasing");
 	case GRAPHICS_EXTERNALTEX:
-		return "External Textures";
+		return M_Loc ("$menu_graphics_externaltex", "External Textures");
 	case GRAPHICS_REPLACEMENTMODELS:
-		return "Custom Models";
+		return M_Loc ("$menu_graphics_replacementmodels", "Custom Models");
 	case GRAPHICS_ROCKETLIGHT:
 		return "Rocket Light";
 	case GRAPHICS_EXPLOSIONLIGHT:
 		return "Explosion Light";
 	case GRAPHICS_MODELLERP:
-		return "Smooth Model Anims";
+		return M_Loc ("$menu_graphics_modellerp", "Smooth Model Anims");
 	case GRAPHICS_RENDERSCALE:
-		return "Render Scale";
+		return M_Loc ("$menu_graphics_renderscale", "Render Scale");
 	case GRAPHICS_CLASSICPARTICLES:
-		return "Classic Particles";
+		return M_Loc ("$menu_graphics_classicparticles", "Classic Particles");
 	case GRAPHICS_ALIASSHADOW:
-		return "Shadows";
+		return M_Loc ("$menu_graphics_aliasshadow", "Shadows");
 	case GRAPHICS_BRUSHSHADOW:
-		return "Brush Shadows";
+		return M_Loc ("$menu_graphics_brushshadow", "Brush Shadows");
 	case GRAPHICS_CUSTOMPARTICLES:
-		return "Custom Particles";
+		return M_Loc ("$menu_graphics_customparticles", "Custom Particles");
 	case GRAPHICS_COLOREDLIGHTING:
 		return "Colored Lighting";
 	case GRAPHICS_MODELOUTLINES:
@@ -5287,10 +5356,9 @@ void M_Graphics_Draw(void)
 	float r;
 	int m;
 
-	p = Draw_CachePic("gfx/p_option.lmp");
-	M_DrawPic((320 - p->width) / 2, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_options", "OPTIONS")); // BDD3
 
-	const char* title = "Graphics Options";
+	const char* title = M_Loc ("$menu_graphics_options", "Graphics Options");
 	M_PrintWhite((320 - 8 * strlen(title)) / 2, 32, title);
 
 	for (i = 0; i < GRAPHICS_ITEMS; i++)
@@ -5302,19 +5370,19 @@ void M_Graphics_Draw(void)
 		switch (i)
 		{
 		case GRAPHICS_BRIGHTNESS:
-			text = "        Brightness";
+			text = M_Loc ("$menu_graphics_brightness", "        Brightness");
 			r = (1.0 - vid_gamma.value) / 0.5;
 			M_DrawSlider(186, y, r, 10.f * r, "%.0f");
 			break;
 
 		case GRAPHICS_CONTRAST:
-			text = "          Contrast";
+			text = M_Loc ("$menu_graphics_contrast", "          Contrast");
 			r = vid_contrast.value - 1.0;
 			M_DrawSlider(186, y, r, 10.f * r, "%.0f");
 			break;
 		
 		case GRAPHICS_FILTERING:
-			text = " Texture Filtering";
+			text = M_Loc ("$menu_graphics_filtering", " Texture Filtering");
 			m = TexMgr_GetTextureMode();
 			switch (m)
 			{
@@ -5328,19 +5396,19 @@ void M_Graphics_Draw(void)
 		case GRAPHICS_ANTIALIASING:
 			text = "     Anti-Aliasing";
 			if (vid_fsaa.value == 0)
-				value = "off";
+				value = M_Loc ("$menu_off", "off");
 			else
 				value = va("%ix", (int)vid_fsaa.value);
 			M_Print(178, y, value);
 			break;
 
 		case GRAPHICS_EXTERNALTEX:
-			text = " External Textures";
+			text = M_Loc ("$menu_graphics_externaltex", " External Textures");
 			M_DrawCheckbox(178, y, !!gl_load24bit.value);
 			break;
 
 		case GRAPHICS_REPLACEMENTMODELS:
-			text = "     Custom Models";
+			text = M_Loc ("$menu_graphics_replacementmodels", "     Custom Models");
 			M_DrawCheckbox(178, y, !!*r_replacemodels.string);
 			break;
 
@@ -5357,43 +5425,43 @@ void M_Graphics_Draw(void)
 			break;
 
 		case GRAPHICS_MODELLERP:
-			text = "Smooth Model Anims";
+			text = M_Loc ("$menu_graphics_modellerp", "Smooth Model Anims");
 			M_DrawCheckbox(178, y, !!r_lerpmodels.value && !!r_lerpmove.value);
 			break;
 
 		case GRAPHICS_RENDERSCALE:
-			text = "      Render Scale";
+			text = M_Loc ("$menu_graphics_renderscale", "      Render Scale");
 			if (r_scale.value == 1)
-				M_Print(178, y, "native (1/1)");
+				M_Print(178, y, M_Loc ("$menu_native_1_1", "native (1/1)"));
 			else if (r_scale.value == 2)
-				M_Print(178, y, "half (1/2)");
+				M_Print(178, y, M_Loc ("$menu_half_1_2", "half (1/2)"));
 			else if (r_scale.value == 3)
-				M_Print(178, y, "third (1/3)");
+				M_Print(178, y, M_Loc ("$menu_third_1_3", "third (1/3)"));
 			else if (r_scale.value == 4)
-				M_Print(178, y, "quarter (1/4)");
+				M_Print(178, y, M_Loc ("$menu_quarter_1_4", "quarter (1/4)"));
 			else
-				M_Print(178, y, "unknown");
+				M_Print(178, y, M_Loc ("$menu_unknown", "unknown"));
 			break;
 
 		case GRAPHICS_CLASSICPARTICLES:
-			text = " Classic Particles";
+			text = M_Loc ("$menu_graphics_classicparticles", " Classic Particles");
 			value = r_particles.value == 1 ? "round (winquake)" : "square (glquake)";
 			M_Print(178, y, value);
 			break;
 
 		case GRAPHICS_ALIASSHADOW:
-			text = "           Shadows";
+			text = M_Loc ("$menu_graphics_aliasshadow", "           Shadows");
 			r = r_shadows.value;
 			M_DrawSlider(186, y, r, r_shadows.value, "%.1f");
 			break;
 
 		case GRAPHICS_BRUSHSHADOW:
-			text = "     Brush Shadows";
+			text = M_Loc ("$menu_graphics_brushshadow", "     Brush Shadows");
 			M_DrawCheckbox(178, y, r_shadows_bmodels.value != 0);
 			break;
 
 		case GRAPHICS_CUSTOMPARTICLES:
-			text = "  Custom Particles";
+			text = M_Loc ("$menu_graphics_customparticles", "  Custom Particles");
 			if (Q_strcmp(r_particledesc.string, "qssm") == 0)
 				value = "qssm";
 			else if (Q_strcmp(r_particledesc.string, "qssmc") == 0)
@@ -5417,7 +5485,7 @@ void M_Graphics_Draw(void)
 		case GRAPHICS_POWERUPSHELLS:
 			text = "    Powerup Shells";
 			if (gl_powerupshells.value == 0)
-				value = "off";
+				value = M_Loc ("$menu_off", "off");
 			else if (gl_powerupshells.value == 1)
 				value = "shell+effects";
 			else
@@ -5795,21 +5863,21 @@ static const char* M_Sound_GetItemText(int index)
 	switch (index)
 	{
 	case SOUND_VOLUME:
-		return "Sound Volume";
+		return M_Loc ("$menu_sound_volume", "Sound Volume");
 	case SOUND_MUSICVOL:
-		return "Music Volume";
+		return M_Loc ("$menu_music_volume", "Music Volume");
 	case SOUND_MUSICEXT:
-		return "External Music";
+		return M_Loc ("$menu_external_music", "External Music");
 	case SOUND_AUDIORATE:
-		return "Audio Rate";
+		return M_Loc ("$menu_audio_rate", "Audio Rate");
 	case SOUND_WATERFX:
-		return "Water FX";
+		return M_Loc ("$menu_water_fx", "Water FX");
 	case SOUND_AMBIENTLEVEL:
-		return "Ambient Level";
+		return M_Loc ("$menu_ambient_level", "Ambient Level");
 	case SOUND_STOPSOUND:
-		return "Stop Sound";
+		return M_Loc ("$menu_stop_sound", "Stop Sound");
 	case SOUND_MUTE:
-		return "Mute";
+		return M_Loc ("$menu_mute", "Mute");
 	default:
 		q_snprintf(buffer, sizeof(buffer), "Unknown Item %d", index);
 		return buffer;
@@ -5917,10 +5985,9 @@ void M_Sound_Draw(void)
 	qpic_t* p;
 	enum sound_e i;
 
-	p = Draw_CachePic("gfx/p_option.lmp");
-	M_DrawPic((320 - p->width) / 2, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_options", "OPTIONS")); // BDD3
 
-	const char* title = "Sound Options";
+	const char* title = M_Loc ("$menu_sound_options", "Sound Options");
 	M_PrintWhite((320 - 8 * strlen(title)) / 2, 32, title);
 
 	for (i = 0; i < SOUND_ITEMS; i++)
@@ -5933,62 +6000,62 @@ void M_Sound_Draw(void)
 		switch (i)
 		{
 		case SOUND_VOLUME:
-			text = "      Sound Volume";
+			text = M_Loc ("$menu_sound_volume_indented", "      Sound Volume");
 			r = sfxvolume.value;
 			M_DrawSlider(186, y, r, 100.f * sfxvolume.value, "%.0f%%");
 			break;
 
 		case SOUND_MUSICVOL:
-			text = "      Music Volume";
+			text = M_Loc ("$menu_music_volume_indented", "      Music Volume");
 			r = bgmvolume.value;
 			M_DrawSlider(186, y, r, 100.f * bgmvolume.value, "%.0f%%");
 			break;
 
 		case SOUND_MUSICEXT:
-			text = "    External Music";
+			text = M_Loc ("$menu_external_music_indented", "    External Music");
 			M_DrawCheckbox(178, y, bgm_extmusic.value);
 			break;
 
 		case SOUND_AUDIORATE:
-			text = "        Audio Rate";
+			text = M_Loc ("$menu_audio_rate_indented", "        Audio Rate");
 			if (snd_mixspeed.value == 48000)
-				value = "48000 hz (DVD)";
+				value = M_Loc ("$menu_audio_rate_dvd", "48000 hz (DVD)");
 			else if (snd_mixspeed.value == 44100)
-				value = "44100 hz (CD)";
+				value = M_Loc ("$menu_audio_rate_cd", "44100 hz (CD)");
 			else if (snd_mixspeed.value == 22050)
-				value = "22050 hz (Midrange)";
+				value = M_Loc ("$menu_audio_rate_midrange", "22050 hz (Midrange)");
 			else if (snd_mixspeed.value == 11025)
-				value = "11025 hz (WinQuake)";
+				value = M_Loc ("$menu_audio_rate_winquake", "11025 hz (WinQuake)");
 			else
-				value = va("%i hz", (int)snd_mixspeed.value);
+				value = va(M_Loc ("$menu_audio_rate_generic", "%i hz"), (int)snd_mixspeed.value);
 			if (value)
 				M_Print(178, y, value);
 			break;
 
 		case SOUND_WATERFX:
-			text = "          Water FX";
+			text = M_Loc ("$menu_water_fx_indented", "          Water FX");
 			r = snd_waterfx.value;
 			M_DrawSlider(186, y, r, 100.f * snd_waterfx.value, "%.0f%%");
 			break;
 
 		case SOUND_AMBIENTLEVEL:
-			text = "     Ambient Level";
+			text = M_Loc ("$menu_ambient_level_indented", "     Ambient Level");
 			r = ambient_level.value;
 			M_DrawSlider(186, y, r, 100.f * ambient_level.value, "%.0f%%");
 			break;
 
 		case SOUND_STOPSOUND:
-			text = "        Stop Sound";
+			text = M_Loc ("$menu_stop_sound_indented", "        Stop Sound");
 			M_DrawCheckbox(178, y, cl_ambient.value);
 			break;
 		case SOUND_MUTE:
 		{
-			text = "              Mute";
+			text = M_Loc ("$menu_mute_indented", "              Mute");
 			// If mute is 'y', sound is off. If 'n' or anything else, sound is on
 			if (mute[0] == 'y')
-				M_Print(178, y, "on");
+				M_Print(178, y, M_Loc ("$menu_on", "on"));
 			else
-				M_Print(178, y, "off");
+				M_Print(178, y, M_Loc ("$menu_off", "off"));
 		}
 		break;
 
@@ -6462,37 +6529,37 @@ static const char* M_Game_GetItemText(int index)
 	switch (index)
 	{
 	case GAME_ALWAYSRUN:
-		return "Always Run";
+		return M_Loc ("$menu_always_run", "Always Run");
 	case GAME_ROLLANGLE:
-		return "Strafe Angle Tilt";
+		return M_Loc ("$menu_strafe_angle_tilt", "Strafe Angle Tilt");
 	case GAME_FOV:
-		return "Field of View";
+		return M_Loc ("$menu_field_of_view", "Field of View");
 	case GAME_FLASHES:
-		return "Screen Flashes";
+		return M_Loc ("$menu_screen_flashes", "Screen Flashes");
 	case GAME_WEAPONBOB:
-		return "Weapon Bob";
+		return M_Loc ("$menu_weapon_bob", "Weapon Bob");
 	case GAME_DAMAGEKICK:
-		return "Damage Kick";
+		return M_Loc ("$menu_damage_kick", "Damage Kick");
 	case GAME_DAMAGETINT:
-		return "Gun Damage Tint";
+		return M_Loc ("$menu_gun_damage_tint", "Gun Damage Tint");
 	case GAME_AUTOSWITCH:
-		return "Gun Auto Switch";
+		return M_Loc ("$menu_gun_auto_switch", "Gun Auto Switch");
 	case GAME_CONSOLECHAT:
-		return "Console Chat";
+		return M_Loc ("$menu_console_chat", "Console Chat");
 	case GAME_SWAPROCKETS:
-		return "R2G Swap Rockets";
+		return M_Loc ("$menu_r2g_swap_rockets", "R2G Swap Rockets");
 	case GAME_TRUELIGHTNING:
-		return "True Lightning";
+		return M_Loc ("$menu_true_lightning", "True Lightning");
 	case GAME_DEADBODYFILTER:
-		return "Deadbody Filter";
+		return M_Loc ("$menu_deadbody_filter", "Deadbody Filter");
 	case GAME_MM1MUTE:
-		return "Mute MM1 Chat";
+		return M_Loc ("$menu_mute_mm1_chat", "Mute MM1 Chat");
 	case GAME_VIEWMODEL:
-		return "View Model";
+		return M_Loc ("$menu_view_model", "View Model");
 	case GAME_TEAMCOLOR:
-		return "Force Team Color";
+		return M_Loc ("$menu_force_team_color", "Force Team Color");
 	case GAME_ENEMYCOLOR:
-		return "Force Enemy Color";
+		return M_Loc ("$menu_force_enemy_color", "Force Enemy Color");
 	case GAME_TEXTURELESS:
 		return "Textureless";
 	default:
@@ -6691,7 +6758,7 @@ void M_Game_Draw(void)
 	//p = Draw_CachePic("gfx/p_option.lmp");
 	//M_DrawPic((320 - p->width) / 2, 4, p);
 
-	const char* title = "Game Options";
+	const char* title = M_Loc ("$menu_game_options", "Game Options");
 	M_PrintWhite((320 - 8 * strlen(title)) / 2, 4, title);
 
 	for (i = 0; i < GAME_ITEMS; i++)
@@ -6704,87 +6771,87 @@ void M_Game_Draw(void)
 		{
 
 		case GAME_ALWAYSRUN:
-			text = "        Always Run";
+			text = M_Loc ("$menu_always_run_indented", "        Always Run");
 			if (cl_alwaysrun.value)
-				value = "qs/power bunnyhop";
+				value = M_Loc ("$menu_power_bunnyhop", "qs/power bunnyhop");
 			else if (cl_forwardspeed.value > 200.0)
-				value = "traditional";
+				value = M_Loc ("$menu_traditional", "traditional");
 			else
-				value = "off (slow)";
+				value = M_Loc ("$menu_off_slow", "off (slow)");
 			M_Print(178, y, value);
 			break;
 
 		case GAME_ROLLANGLE:
-			text = " Strafe Angle Tilt";
+			text = M_Loc ("$menu_strafe_angle_tilt_indented", " Strafe Angle Tilt");
 			M_DrawCheckbox(178, y, cl_rollangle.value != 0);
 			break;
 
 		case GAME_FOV:
-			text = "     Field of View";
+			text = M_Loc ("$menu_field_of_view_indented", "     Field of View");
 			r = (scr_fov.value - 60) / 70.0;  // 70 is range (130-60)
 			M_DrawSlider(186, y, r, scr_fov.value, "%.0f");
 			break;
 
 		case GAME_FLASHES:
-			text = "    Screen Flashes";
+			text = M_Loc ("$menu_screen_flashes_indented", "    Screen Flashes");
 			r = gl_cshiftpercent.value / 100.0;
 			M_DrawSlider(186, y, r, gl_cshiftpercent.value, "%.0f%%");
 			break;
 
 		case GAME_WEAPONBOB:
-			text = "        Weapon Bob";
+			text = M_Loc ("$menu_weapon_bob_indented", "        Weapon Bob");
 			M_DrawCheckbox(178, y, cl_bob.value != 0);
 			break;
 
 		case GAME_DAMAGEKICK:
-			text = "       Damage Kick";
+			text = M_Loc ("$menu_damage_kick_indented", "       Damage Kick");
 			M_DrawCheckbox(178, y, (v_kickroll.value != 0 || v_kickpitch.value != 0));
 			break;
 
 		case GAME_DAMAGETINT:
-			text = "   Damage Gun Tint";
+			text = M_Loc ("$menu_damage_gun_tint_indented", "   Damage Gun Tint");
 			if (cl_damagehue.value == 0)
-				value = "off";
+				value = M_Loc ("$menu_off", "off");
 			else if (cl_damagehue.value == 1)
-				value = "weapon";
+				value = M_Loc ("$menu_weapon", "weapon");
 			else
-				value = "weapon+crosshair";
+				value = M_Loc ("$menu_weapon_crosshair", "weapon+crosshair");
 			M_Print(178, y, value);
 			break;
 
 		case GAME_AUTOSWITCH:
-			text = "   Gun Auto Switch";
+			text = M_Loc ("$menu_gun_auto_switch_indented", "   Gun Auto Switch");
 			M_DrawCheckbox(178, y, w_switch.value != 0);
 			break;
 
 		case GAME_CONSOLECHAT:
-			text = "      Console Chat";
+			text = M_Loc ("$menu_console_chat_indented", "      Console Chat");
 			if (cl_say.value == 0)
-				value = "off";
+				value = M_Loc ("$menu_off", "off");
 			else if (cl_say.value == 1)
-				value = "console";
+				value = M_Loc ("$menu_console", "console");
 			else
-				value = "console+space";
+				value = M_Loc ("$menu_console_space", "console+space");
 			M_Print(178, y, value);
 			break;
 
 		case GAME_SWAPROCKETS:
-			text = "  R2G Swap Rockets";
+			text = M_Loc ("$menu_r2g_swap_rockets_indented", "  R2G Swap Rockets");
 			M_DrawCheckbox(178, y, cl_r2g.value != 0);
 			break;
 
 		case GAME_TRUELIGHTNING:
-			text = "    True Lightning";
+			text = M_Loc ("$menu_true_lightning_indented", "    True Lightning");
 			r = cl_truelightning.value / 100.0;
 			M_DrawSlider(186, y, r, cl_truelightning.value, "%.0f%%");
 			break;
 
 		case GAME_DEADBODYFILTER:
-			text = "   Deadbody Filter";
+			text = M_Loc ("$menu_deadbody_filter_indented", "   Deadbody Filter");
 			M_DrawCheckbox(178, y, cl_deadbodyfilter.value != 0);
 			break;
 		case GAME_MM1MUTE:
-			text = "     Mute MM1 Chat";
+			text = M_Loc ("$menu_mute_mm1_chat_indented", "     Mute MM1 Chat");
 			M_DrawCheckbox(178, y, con_mm1mute.value != 0);
 			break;
 
@@ -6795,9 +6862,9 @@ void M_Game_Draw(void)
 			break;
 
 		case GAME_TEAMCOLOR:
-			text = "  Force Team Color";
+			text = M_Loc ("$menu_force_team_color_indented", "  Force Team Color");
 			if (strcmp(gl_teamcolor.string, "") == 0)
-				value = "off";
+				value = M_Loc ("$menu_off", "off");
 			else if (team_rgb_active)
 				value = va("%s", gl_teamcolor.string);
 			else
@@ -6811,9 +6878,9 @@ void M_Game_Draw(void)
 			break;
 
 		case GAME_ENEMYCOLOR:
-			text = " Force Enemy Color";
+			text = M_Loc ("$menu_force_enemy_color_indented", " Force Enemy Color");
 			if (strcmp(gl_enemycolor.string, "") == 0)
-				value = "off";
+				value = M_Loc ("$menu_off", "off");
 			else if (enemy_rgb_active)
 				value = va("%s", gl_enemycolor.string);
 			else
@@ -6855,7 +6922,7 @@ void M_Game_Draw(void)
 	M_DrawCharacter(168, 20 + game_cursor * 8, 12 + ((int)(realtime * 4) & 1));
 
 	if (game_cursor == GAME_TEAMCOLOR || game_cursor == GAME_ENEMYCOLOR)
-		M_PrintRGBA(74, 160, "+shift for RGB colors", CL_PLColours_Parse("0xffffff"), 0.6f, false);
+		M_PrintRGBA(74, 160, M_Loc ("$menu_shift_for_rgb_colors", "+shift for RGB colors"), CL_PLColours_Parse("0xffffff"), 0.6f, false);
 
 	// Draw search box if search is active
 	if (gamemenu.search.len > 0)
@@ -7188,35 +7255,35 @@ static const char* M_HUD_GetItemText(int index)
 	switch (index)
 	{
 	case HUD_CROSSHAIR:
-		return "Crosshair";
+		return M_Loc ("$menu_crosshair", "Crosshair");
 	case HUD_SCALE:
-		return "HUD Scale";
+		return M_Loc ("$menu_hud_scale", "HUD Scale");
 	case HUD_SCRSIZE:
-		return "Screen Size";
+		return M_Loc ("$menu_screen_size", "Screen Size");
 	case HUD_SBALPHA:
-		return "Statusbar Alpha";
+		return M_Loc ("$menu_statusbar_alpha", "Statusbar Alpha");
 	case HUD_SBARSTYLE:
-		return "Status Bar Style";
+		return M_Loc ("$menu_status_bar_style", "Status Bar Style");
 	case HUD_SHOWFPS:
-		return "Show FPS";
+		return M_Loc ("$menu_show_fps", "Show FPS");
 	case HUD_MATCHSCORES:
-		return "Show Match Scores";
+		return M_Loc ("$menu_show_match_scores", "Show Match Scores");
 	case HUD_MATCHCLOCK:
-		return "Match Clock";
+		return M_Loc ("$menu_match_clock", "Match Clock");
 	case HUD_SHOWPING:
-		return "Show Ping";
+		return M_Loc ("$menu_show_ping", "Show Ping");
 	case HUD_SHOWCLOCK:
-		return "Show Clock";
+		return M_Loc ("$menu_show_clock", "Show Clock");
 	case HUD_SHOWSPEED:
-		return "Show Speed";
+		return M_Loc ("$menu_show_speed", "Show Speed");
 	case HUD_SHOWSCORES:
-		return "Show Scores";
+		return M_Loc ("$menu_show_scores", "Show Scores");
 	case HUD_AUTOID:
-		return "Player Auto ID";
+		return M_Loc ("$menu_player_auto_id", "Player Auto ID");
 	case HUD_MOVEKEYS:
-		return "Movement Keys";
+		return M_Loc ("$menu_movement_keys", "Movement Keys");
 	case HUD_CONSOLEFONT:
-		return "Console Font Size";
+		return M_Loc ("$menu_console_font_size", "Console Font Size");
 	case HUD_OBSITEMS:
 		return "Observer Items";
 	case HUD_SCOREBOARD_SORT:
@@ -7353,10 +7420,9 @@ void M_HUD_Draw(void)
 	float r, l;
 	const char* value;
 
-	p = Draw_CachePic("gfx/p_option.lmp");
-	M_DrawPic((320 - p->width) / 2, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_options", "OPTIONS")); // BDD3
 
-	const char* title = "HUD Options";
+	const char* title = M_Loc ("$menu_hud_options", "HUD Options");
 	M_PrintWhite((320 - 8 * strlen(title)) / 2, 32, title);
 
 	for (int i = 0; i < HUD_ITEMS; i++)
@@ -7367,11 +7433,11 @@ void M_HUD_Draw(void)
 		switch (i)
 		{
 		case HUD_CROSSHAIR:
-			text = "         Crosshair";
-			M_Print(178, y-2, "...");
+			text = M_Loc ("$menu_crosshair", "         Crosshair");
+			M_Print(178, y-2, M_Loc ("$menu_crosshair_value_placeholder", "..."));
 			break;
 		case HUD_SCALE:
-			text = "         HUD Scale";
+			text = M_Loc ("$menu_hud_scale_indented", "         HUD Scale");
 			l = (vid.width / 320.0) - 1;
 			r = l > 0 ? (scr_sbarscale.value - 1) / l : 0;  // Changed from conscale to sbarscale
 			if (hud_slider_grab && hud_cursor == HUD_SCALE)
@@ -7380,103 +7446,103 @@ void M_HUD_Draw(void)
 			break;
 
 		case HUD_SCRSIZE:
-			text = "       Screen Size";
+			text = M_Loc ("$menu_screen_size_indented", "       Screen Size");
 			r = (scr_viewsize.value - 30) / (130 - 30);
 			M_DrawSlider(186, y, r, scr_viewsize.value, "%.0f");
 			break;
 
 		case HUD_SBALPHA:
-			text = "   Statusbar Alpha";
+			text = M_Loc ("$menu_statusbar_alpha_indented", "   Statusbar Alpha");
 			r = (1.0 - scr_sbaralpha.value);
 			M_DrawSlider(186, y, r, 100.0f * r, "%.0f%%");
 			break;
 
 		case HUD_SBARSTYLE:
-			text = "  Status Bar Style";
+			text = M_Loc ("$menu_status_bar_style_indented", "  Status Bar Style");
 			switch ((int)scr_sbar.value)
 			{
-			case 1: value = "classic"; break;
-			case 2: value = "quakeworld"; break;
-			case 3: value = "modern/remaster"; break;
-			default: value = "unknown"; break;
+			case 1: value = M_Loc ("$menu_classic", "classic"); break;
+			case 2: value = M_Loc ("$menu_quakeworld", "quakeworld"); break;
+			case 3: value = M_Loc ("$menu_modern_remaster", "modern/remaster"); break;
+			default: value = M_Loc ("$menu_unknown", "unknown"); break;
 			}
 			M_Print(178, y, value);
 			break;
 
 		case HUD_SHOWFPS:
-			text = "          Show FPS";
+			text = M_Loc ("$menu_show_fps_indented", "          Show FPS");
 			M_DrawCheckbox(178, y, scr_showfps.value);
 			break;
 
 		case HUD_MATCHSCORES:
-			text = " Show Match Scores";
+			text = M_Loc ("$menu_show_match_scores_indented", " Show Match Scores");
 			M_DrawCheckbox(178, y, scr_match_hud.value);
 			break;
 
 		case HUD_MATCHCLOCK:
-			text = "       Match Clock";
+			text = M_Loc ("$menu_match_clock_indented", "       Match Clock");
 			M_DrawCheckbox(178, y, scr_matchclock.value);
 			break;
 
 		case HUD_SHOWPING:
-			text = "         Show Ping";
+			text = M_Loc ("$menu_show_ping_indented", "         Show Ping");
 			M_DrawCheckbox(178, y, scr_ping.value);
 			break;
 
 		case HUD_SHOWCLOCK:
-			text = "        Show Clock";
+			text = M_Loc ("$menu_show_clock_indented", "        Show Clock");
 			switch ((int)scr_clock.value)
 			{
-			case 0: value = "off"; break;
-			case 1: value = "level time"; break;
-			case 2: value = "12hr clock"; break;
-			case 3: value = "24hr clock"; break;
-			case 4: value = "date only"; break;
-			case 5: value = "date + 12hr"; break;
-			case 6: value = "date + 24hr"; break;
-			case 7: value = "score/12hr"; break;
-			case 8: value = "score/24hr"; break;
-			default: value = "unknown"; break;
+			case 0: value = M_Loc ("$menu_off", "off"); break;
+			case 1: value = M_Loc ("$menu_level_time", "level time"); break;
+			case 2: value = M_Loc ("$menu_12hr_clock", "12hr clock"); break;
+			case 3: value = M_Loc ("$menu_24hr_clock", "24hr clock"); break;
+			case 4: value = M_Loc ("$menu_date_only", "date only"); break;
+			case 5: value = M_Loc ("$menu_date_12hr", "date + 12hr"); break;
+			case 6: value = M_Loc ("$menu_date_24hr", "date + 24hr"); break;
+			case 7: value = M_Loc ("$menu_score_12hr", "score/12hr"); break;
+			case 8: value = M_Loc ("$menu_score_24hr", "score/24hr"); break;
+			default: value = M_Loc ("$menu_unknown", "unknown"); break;
 			}
 			M_Print(178, y, value);
 			break;
 
 		case HUD_SHOWSPEED:
-			text = "        Show Speed";
+			text = M_Loc ("$menu_show_speed_indented", "        Show Speed");
 			switch ((int)scr_showspeed.value)
 			{
-			case 0: value = "off"; break;
-			case 1: value = "numbers"; break;
-			case 2: value = "visual meter"; break;
-			default: value = "unknown"; break;
+			case 0: value = M_Loc ("$menu_off", "off"); break;
+			case 1: value = M_Loc ("$menu_numbers", "numbers"); break;
+			case 2: value = M_Loc ("$menu_visual_meter", "visual meter"); break;
+			default: value = M_Loc ("$menu_unknown", "unknown"); break;
 			}
 			M_Print(178, y, value);
 			break;
 
 		case HUD_SHOWSCORES:
-			text = "       Show Scores";
+			text = M_Loc ("$menu_show_scores_indented", "       Show Scores");
 			M_DrawCheckbox(178, y, scr_showscores.value);
 			break;
 
 		case HUD_AUTOID:
-			text = "    Player Auto ID";
+			text = M_Loc ("$menu_player_auto_id_indented", "    Player Auto ID");
 			switch ((int)scr_autoid.value)
 			{
-			case 0: value = "off"; break;
-			case 1: value = "on"; break;
-			case 2: value = "on+prewar+pmode"; break;
-			default: value = "Unknown"; break;
+			case 0: value = M_Loc ("$menu_off", "off"); break;
+			case 1: value = M_Loc ("$menu_on", "on"); break;
+			case 2: value = M_Loc ("$menu_on_prewar_pmode", "on+prewar+pmode"); break;
+			default: value = M_Loc ("$menu_unknown", "Unknown"); break;
 			}
 			M_Print(178, y, value);
 			break;
 
 		case HUD_MOVEKEYS:
-			text = "     Movement Keys";
+			text = M_Loc ("$menu_movement_keys_indented", "     Movement Keys");
 			M_DrawCheckbox(178, y, scr_movekeys.value);
 			break;
 
 		case HUD_CONSOLEFONT:
-			text = " Console Font Size";
+			text = M_Loc ("$menu_console_font_size_indented", " Console Font Size");
 			r = (scr_conscale.value - 1) / 5.0; // Scale to 1-6 range
 			M_DrawSlider(186, y, r, scr_conscale.value, "%.1f");
 			break;
@@ -8164,15 +8230,15 @@ static const char* M_Crosshair_GetItemText(int index)
 	switch (index)
 	{
 	case CROSSHAIR_TOGGLE:
-		return "Use Crosshair";
+		return M_Loc ("$menu_use_crosshair", "Use Crosshair");
 	case CROSSHAIR_ALPHA:
-		return "Crosshair Alpha";
+		return M_Loc ("$menu_crosshair_alpha", "Crosshair Alpha");
 	case CROSSHAIR_COLOR:
-		return "Crosshair Color";
+		return M_Loc ("$menu_crosshair_color", "Crosshair Color");
 	case CROSSHAIR_OUTLINE:
-		return "Crosshair Outline";
+		return M_Loc ("$menu_crosshair_outline", "Crosshair Outline");
 	case CROSSHAIR_SCALE:
-		return "Crosshair Scale";
+		return M_Loc ("$menu_crosshair_scale", "Crosshair Scale");
 	case CROSSHAIR_X:
 		return "Horizontal (X) Adjustment";
 	case CROSSHAIR_Y:
@@ -8265,10 +8331,9 @@ void M_Crosshair_Draw(void)
 	float r;
 	enum crosshair_e i;
 
-	p = Draw_CachePic("gfx/p_option.lmp");
-	M_DrawPic((320 - p->width) / 2, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_options", "OPTIONS")); // BDD3
 
-	const char* title = "Crosshair Options";
+	const char* title = M_Loc ("$menu_crosshair_options", "Crosshair Options");
 	M_PrintWhite((320 - 8 * strlen(title)) / 2, 32, title);
 
 	for (i = 0; i < CROSSHAIR_ITEMS; i++)
@@ -8280,21 +8345,21 @@ void M_Crosshair_Draw(void)
 		switch (i)
 		{
 		case CROSSHAIR_TOGGLE:
-			text = "       Crosshair";
+			text = M_Loc ("$menu_crosshair_indented", "       Crosshair");
 			if (crosshair.value == 0)
-				value = "Off";
+				value = M_Loc ("$menu_off", "Off");
 			else
-				value = va("Style %d", (int)crosshair.value);
+				value = va(M_Loc ("$menu_style_d", "Style %d"), (int)crosshair.value);
 			M_Print(178, y, value);
 			break;
 		case CROSSHAIR_ALPHA:
-			text = "           Alpha";
+			text = M_Loc ("$menu_alpha_indented", "           Alpha");
 			r = scr_crosshairalpha.value;
 			M_DrawSlider(186, y, r, scr_crosshairalpha.value, "%.1f");
 			break;
 
 		case CROSSHAIR_COLOR:
-			text = "           Color";
+			text = M_Loc ("$menu_color_indented", "           Color");
 			if (crosshair_rgb_active)
 			{
 				value = va("%s", scr_crosshaircolor.string);
@@ -8311,12 +8376,12 @@ void M_Crosshair_Draw(void)
 			break;
 
 		case CROSSHAIR_OUTLINE:
-			text = "         Outline";
+			text = M_Loc ("$menu_outline_indented", "         Outline");
 			M_DrawCheckbox(178, y, scr_crosshairoutline.value);
 			break;
 
 		case CROSSHAIR_SCALE:
-			text = "           Scale";
+			text = M_Loc ("$menu_scale_indented", "           Scale");
 			r = (scr_crosshairscale.value - 1.0f) / 9.0f;  // Map 1-10 to 0-1 for slider
 			M_DrawSlider(186, y, r, scr_crosshairscale.value, "%.1f");
 			break;
@@ -8374,7 +8439,7 @@ void M_Crosshair_Draw(void)
 	M_DrawCharacter(168, 48 + crosshair_cursor * 8, 12 + ((int)(realtime * 4) & 1));
 
 	if (crosshair_cursor == CROSSHAIR_COLOR)
-		M_PrintRGBA(74, 120, "+shift for RGB colors", CL_PLColours_Parse("0xffffff"), 0.6f, false);
+		M_PrintRGBA(74, 120, M_Loc ("$menu_shift_for_rgb_colors", "+shift for RGB colors"), CL_PLColours_Parse("0xffffff"), 0.6f, false);
 
 	// Draw search box if search is active
 	if (crosshairmenu.search.len > 0)
@@ -8616,13 +8681,13 @@ static const char* M_Console_GetItemText(int index)
 	switch (index)
 	{
 	case CONSOLE_FONTSIZE:
-		return "Font Size";
+		return M_Loc ("$menu_font_size", "Font Size");
 	case CONSOLE_HEIGHT:
-		return "Console Height";
+		return M_Loc ("$menu_console_height", "Console Height");
 	case CONSOLE_SPEED:
-		return "Down/Up Speed";
+		return M_Loc ("$menu_down_up_speed", "Down/Up Speed");
 	case CONSOLE_TRANSPARENCY:
-		return "Transparency";
+		return M_Loc ("$menu_transparency", "Transparency");
 	case CONSOLE_CONTENTFILTER:
 		return "Content Filter";
 	default:
@@ -8699,10 +8764,9 @@ void M_Console_Draw(void)
 	enum console_e i;
 	const char* filter_text;
 
-	p = Draw_CachePic("gfx/p_option.lmp");
-	M_DrawPic((320 - p->width) / 2, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_options", "OPTIONS")); // BDD3
 
-	const char* title = "Console Options";
+	const char* title = M_Loc ("$menu_console_options", "Console Options");
 	M_PrintWhite((320 - 8 * strlen(title)) / 2, 32, title);
 
 	for (i = 0; i < CONSOLE_ITEMS; i++)
@@ -8713,25 +8777,25 @@ void M_Console_Draw(void)
 		switch (i)
 		{
 		case CONSOLE_FONTSIZE:
-			text = "       Font Size";
+			text = M_Loc ("$menu_font_size_indented", "       Font Size");
 			r = (scr_conscale.value - 1) / 5;
 			M_DrawSlider(186, y, r, scr_conscale.value, "%.0f");
 			break;
 
 		case CONSOLE_HEIGHT:
-			text = "          Height";
+			text = M_Loc ("$menu_height_indented", "          Height");
 			r = scr_consize.value;
 			M_DrawSlider(186, y, r, scr_consize.value * 100, "%.0f%%");
 			break;
 
 		case CONSOLE_SPEED:
-			text = "           Speed";
+			text = M_Loc ("$menu_speed_indented", "           Speed");
 			r = (scr_conspeed.value - 100) / 9900;  // Simplified calculation
 			M_DrawSlider(186, y, r, scr_conspeed.value, "%.0f");
 			break;
 
 		case CONSOLE_TRANSPARENCY:
-			text = "    Transparency";
+			text = M_Loc ("$menu_transparency_indented", "    Transparency");
 			r = scr_conalpha.value;
 			M_DrawSlider(186, y, r, scr_conalpha.value * 100, "%.0f%%");
 			break;
@@ -8740,10 +8804,10 @@ void M_Console_Draw(void)
 			text = "  Content Filter";
 			switch ((int)cl_contentfilter.value)
 			{
-			case 0: filter_text = "off"; break;
+			case 0: filter_text = M_Loc ("$menu_off", "off"); break;
 			case 1: filter_text = "partial"; break;
 			case 2: filter_text = "full"; break;
-			default: filter_text = "unknown"; break;
+			default: filter_text = M_Loc ("$menu_unknown", "unknown"); break;
 			}
 			M_Print(180, y, filter_text);
 			break;
@@ -9065,25 +9129,25 @@ static const char* M_Extras_GetItemText(int index) // Add this helper function
 	switch (index)
 	{
 	case EXTRAS_YIELD:
-		return "System Throttle";
+		return M_Loc ("$menu_system_throttle", "System Throttle");
 	case EXTRAS_DEMOREEL:
-		return "Start Demo Attract";
+		return M_Loc ("$menu_start_demo_attract", "Start Demo Attract");
 	case EXTRAS_NETEXTENSIONS:
-		return "Protocol Exts";
+		return M_Loc ("$menu_protocol_exts", "Protocol Exts");
 	case EXTRAS_QCEXTENSIONS:
-		return "QC Extensions";
+		return M_Loc ("$menu_qc_extensions", "QC Extensions");
 	case EXTRAS_PREDICTION:
-		return "Prediction";
+		return M_Loc ("$menu_prediction", "Prediction");
 	case EXTRAS_AUTODEMO:
-		return "Auto Demo";
+		return M_Loc ("$menu_auto_demo", "Auto Demo");
 	case EXTRAS_SPAWNTRAINER:
-		return "Spawn Trainer";
+		return M_Loc ("$menu_spawn_trainer", "Spawn Trainer");
 	case EXTRAS_ITEMBOB:
-		return "Q3 Item Bobbing";
+		return M_Loc ("$menu_q3_item_bobbing", "Q3 Item Bobbing");
 	case EXTRAS_RESETCONFIG:
-		return "Reset Config";
+		return M_Loc ("$menu_reset_config", "Reset Config");
 	case EXTRAS_STARTUP:
-		return "Start-up Screen";
+		return M_Loc ("$menu_start_up_screen", "Start-up Screen");
 	case EXTRAS_PONG:
 		return "Quake Pong";
 	case EXTRAS_HINTS:
@@ -9220,10 +9284,9 @@ void M_Extras_Draw(void)
 	qpic_t* p;
 	enum extras_e i;
 
-	p = Draw_CachePic("gfx/p_option.lmp");
-	M_DrawPic((320 - p->width) / 2, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_options", "OPTIONS")); // BDD3
 
-	const char* title = "Miscellaneous Options";
+	const char* title = M_Loc ("$menu_miscellaneous_options", "Miscellaneous Options");
 	M_PrintWhite((320 - 8 * strlen(title)) / 2, 32, title);
 
 	for (i = 0; i < EXTRAS_ITEMS; i++)
@@ -9235,111 +9298,111 @@ void M_Extras_Draw(void)
 		switch (i)
 		{
 		case EXTRAS_YIELD:
-			text = "   System Throttle";
+			text = M_Loc ("$menu_system_throttle_indented", "   System Throttle");
 			if (fabs(sys_throttle.value - 0.02) < 0.001)
-				value = "on";
+				value = M_Loc ("$menu_on", "on");
 			else if (sys_throttle.value == 0)
-				value = "off";
+				value = M_Loc ("$menu_off", "off");
 			else if (sys_throttle.value < -0.9)
-				value = "off+when minimized";
+				value = M_Loc ("$menu_off_when_minimized", "off+when minimized");
 			else
-				value = "unknown";
+				value = M_Loc ("$menu_unknown", "unknown");
 			break;
 
 		case EXTRAS_DEMOREEL:
-			text = "Start Demo Attract";
+			text = M_Loc ("$menu_start_demo_attract", "Start Demo Attract");
 			if (cl_demoreel.value > 1)
-				value = "on";
+				value = M_Loc ("$menu_on", "on");
 			else if (cl_demoreel.value)
-				value = "startup only";
+				value = M_Loc ("$menu_startup_only", "startup only");
 			else
-				value = "off";
+				value = M_Loc ("$menu_off", "off");
 			break;
 
 		case EXTRAS_NETEXTENSIONS:
-			text = "     Protocol Exts";
-			value = cl_nopext.value ? "blocked" : "enabled";
+			text = M_Loc ("$menu_protocol_exts_indented", "     Protocol Exts");
+			value = cl_nopext.value ? M_Loc ("$menu_blocked", "blocked") : M_Loc ("$menu_enabled", "enabled");
 			break;
 
 		case EXTRAS_QCEXTENSIONS:
-			text = "     QC Extensions";
-			value = pr_checkextension.value ? "enabled" : "blocked";
+			text = M_Loc ("$menu_qc_extensions_indented", "     QC Extensions");
+			value = pr_checkextension.value ? M_Loc ("$menu_enabled", "enabled") : M_Loc ("$menu_blocked", "blocked");
 			break;
 
 		case EXTRAS_PREDICTION:
-			text = "        Prediction";
+			text = M_Loc ("$menu_prediction_indented", "        Prediction");
 			if (!cl_nopred.value && !sv_nqplayerphysics.value)
-				value = "on (override ssqc)";
+				value = M_Loc ("$menu_on_override_ssqc", "on (override ssqc)");
 			else if (!cl_nopred.value && sv_nqplayerphysics.value)
-				value = "on (compat phys)";
+				value = M_Loc ("$menu_on_compat_phys", "on (compat phys)");
 			else if (cl_nopred.value && !sv_nqplayerphysics.value)
-				value = "off (override ssqc)";
+				value = M_Loc ("$menu_off_override_ssqc", "off (override ssqc)");
 			else
-				value = "off";
+				value = M_Loc ("$menu_off", "off");
 			break;
 
 		case EXTRAS_AUTODEMO:
-			text = "         Auto Demo";
+			text = M_Loc ("$menu_auto_demo_indented", "         Auto Demo");
 			switch ((int)cl_autodemo.value)
 			{
-			case 0: value = "off"; break;
-			case 1: value = "all maps"; break;
-			case 2: value = "crx matches only"; break;
-			case 3: value = "all maps (online)"; break;
-			case 4: value = "all maps (split)"; break;
-			default: value = "unknown"; break;
+			case 0: value = M_Loc ("$menu_off", "off"); break;
+			case 1: value = M_Loc ("$menu_all_maps", "all maps"); break;
+			case 2: value = M_Loc ("$menu_crx_matches_only", "crx matches only"); break;
+			case 3: value = M_Loc ("$menu_all_maps_online", "all maps (online)"); break;
+			case 4: value = M_Loc ("$menu_all_maps_split", "all maps (split)"); break;
+			default: value = M_Loc ("$menu_unknown", "unknown"); break;
 			}
 			break;
 
 		case EXTRAS_SPAWNTRAINER:
-			text = "     Spawn Trainer";
-			value = cl_smartspawn.value ? "on (jump only)" : "off (jump or fire)";
+			text = M_Loc ("$menu_spawn_trainer_indented", "     Spawn Trainer");
+			value = cl_smartspawn.value ? M_Loc ("$menu_on_jump_only", "on (jump only)") : M_Loc ("$menu_off_jump_or_fire", "off (jump or fire)");
 			break;
 
 		case EXTRAS_ITEMBOB:
-			text = "   Q3 Item Bobbing";
-			value = cl_bobbing.value ? "on" : "off";
+			text = M_Loc ("$menu_q3_item_bobbing_indented", "   Q3 Item Bobbing");
+			value = cl_bobbing.value ? M_Loc ("$menu_on", "on") : M_Loc ("$menu_off", "off");
 			break;
 
 		case EXTRAS_RESETCONFIG:
-			text = "      Reset Config";
-			value = "confirm";
+			text = M_Loc ("$menu_reset_config_indented", "      Reset Config");
+			value = M_Loc ("$menu_confirm", "confirm");
 			break;
 
 		case EXTRAS_STARTUP:
-			text = "   Start-up Screen";
+			text = M_Loc ("$menu_start_up_screen_indented", "   Start-up Screen");
 			if (!strcmp(cl_onload.string, "") || !strcmp(cl_onload.string, "menu"))
-				value = "menu (default)";
+				value = M_Loc ("$menu_menu_default", "menu (default)");
 			else if (!strcmp(cl_onload.string, "browser"))
-				value = "server browser";
+				value = M_Loc ("$menu_server_browser", "server browser");
 			else if (!strcmp(cl_onload.string, "bookmarks"))
-				value = "bookmarks";
+				value = M_Loc ("$menu_bookmarks", "bookmarks");
 			else if (!strcmp(cl_onload.string, "save"))
-				value = "save menu";
+				value = M_Loc ("$menu_save_menu", "save menu");
 			else if (!strcmp(cl_onload.string, "history"))
-				value = "server history";
+				value = M_Loc ("$menu_server_history", "server history");
 			else if (!strcmp(cl_onload.string, "console"))
-				value = "console";
+				value = M_Loc ("$menu_console", "console");
 			else if (!strcmp(cl_onload.string, "demo"))
-				value = "demo playback";
+				value = M_Loc ("$menu_demo_playback", "demo playback");
 			else if (!strncmp(cl_onload.string, "connect ", 8))
-				value = va("connect: %s", cl_onload.string + 8);
+				value = va(M_Loc ("$menu_connect_colon_s", "connect: %s"), cl_onload.string + 8);
 			else if (!strncmp(cl_onload.string, "exec ", 5))
-				value = va("exec: %s", cl_onload.string + 5);
+				value = va(M_Loc ("$menu_exec_colon_s", "exec: %s"), cl_onload.string + 5);
 			else if (strchr(cl_onload.string, ' '))
-				value = va("cmd: %s", cl_onload.string);
+				value = va(M_Loc ("$menu_cmd_colon_s", "cmd: %s"), cl_onload.string);
 			else
 				value = cl_onload.string;
 			break;
 
 		case EXTRAS_PONG: // Added Quake Pong display
 			text = "        Quake Pong";
-			value = cl_pong.value ? "on" : "off";
+			value = cl_pong.value ? M_Loc ("$menu_on", "on") : M_Loc ("$menu_off", "off");
 			break;
 
 		case EXTRAS_HINTS: // Added Paused Hints display
 			text = "      Paused Hints";
-			value = scr_hints.value ? "on" : "off";
+			value = scr_hints.value ? M_Loc ("$menu_on", "on") : M_Loc ("$menu_off", "off");
 			break;
 
 		default:
@@ -9831,7 +9894,7 @@ void M_ResetConfig_Draw(void)
 	else
 		M_Ticker_Update(&resetconfigmenu.ticker);
 
-	Draw_String(x, y - 28, "Reset Config");
+	Draw_String(x, y - 28, M_Loc ("$menu_reset_config", "Reset Config"));
 	M_DrawQuakeBar(x - 8, y - 16, cols + 2);
 
 	M_List_GetVisibleRange(&resetconfigmenu.list, &firstvis, &numvis);
@@ -10105,60 +10168,7 @@ Help Menu
 ==================
 */
 
-int		help_page;
-#define	NUM_HELP_PAGES	6
-
-
-void M_Menu_Help_f (void)
-{
-	key_dest = key_menu;
-	m_state = m_help;
-	m_entersound = true;
-	help_page = 0;
-	IN_UpdateGrabs();
-	SCR_ModalMessage("The QSS-M webpage has been opened\nin your ^mweb browser^m\n\nMinimize QSS-M for further assistance", 3.5f); // woods
-	SDL_OpenURL("https://qssm.quakeone.com");
-}
-
-
-
-void M_Help_Draw (void)
-{
-	M_DrawPic (0, 0, Draw_CachePic ( va("gfx/help%i.lmp", help_page)) );
-}
-
-
-void M_Help_Key (int key)
-{
-	switch (key)
-	{
-	case K_ESCAPE:
-	case K_BBUTTON:
-	case K_MOUSE4: // woods #mousemenu
-	case K_MOUSE2:
-		M_Menu_Main_f ();
-		break;
-
-	case K_UPARROW:
-	case K_RIGHTARROW:
-	case K_MWHEELDOWN: // woods #mousemenu
-	case K_MOUSE1:
-		m_entersound = true;
-		if (++help_page >= NUM_HELP_PAGES)
-			help_page = 0;
-		break;
-
-	case K_DOWNARROW:
-	case K_LEFTARROW:
-	case K_MWHEELUP: // woods #mousemenu
-		//case K_MOUSE2:
-		m_entersound = true;
-		if (--help_page < 0)
-			help_page = NUM_HELP_PAGES-1;
-		break;
-	}
-
-}
+// BDD3: M_Menu_Help_f and the lore menu are in bdd3_menu.c
 
 /*
 ==================
@@ -10344,7 +10354,7 @@ const char* GetProtocolDescription(int protocol_cursor)
 		case 0: return "15 (netquake)";
 		case 1: return "666 (fitzquake)";
 		case 2: return "999 (rmq)";
-		default: return "Unknown";
+		default: return M_Loc ("$menu_unknown", "Unknown");
 		}
 	}
 	else
@@ -10355,7 +10365,7 @@ const char* GetProtocolDescription(int protocol_cursor)
 		case 0: return "FTE+15 (netquake+pext)";
 		case 1: return "FTE+666 (fitzquake+pext)";
 		case 2: return "FTE+999 (rmq+pext)";
-		default: return "Unknown";
+		default: return M_Loc ("$menu_unknown", "Unknown");
 		}
 	}
 }
@@ -10445,22 +10455,20 @@ void M_LanConfig_Draw (void)
 	//const char	*protocol;
 
 	M_DrawTransPic (16, 4, Draw_CachePic ("gfx/qplaque.lmp") );
-	p = Draw_CachePic ("gfx/p_multi.lmp");
-	basex = (320-p->width)/2;
-	M_DrawPic (basex, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_multiplayer", "MULTIPLAYER")); // BDD3
 
 	basex = 72; /* Arcane Dimensions has an oversized gfx/p_multi.lmp */
 
 	if (StartingGame)
-		startJoin = "New Game";
+		startJoin = M_Loc ("$menu_new_game", "New Game");
 	else
-		startJoin = "Join Game";
+		startJoin = M_Loc ("$menu_join_game", "Join Game");
 
 	M_PrintWhite (basex, 32, va ("%s", startJoin));
 	basex += 8;
 
 	y = 52;
-	M_Print(basex, y, "Address:");
+	M_Print(basex, y, M_Loc ("$menu_address_colon", "Address:"));
 
 	if (!addresses_cached) {
 		cached_numaddresses = NET_ListAddresses(cached_addresses, sizeof(cached_addresses) / sizeof(cached_addresses[0]));
@@ -10469,7 +10477,7 @@ void M_LanConfig_Draw (void)
 
 	if (!cached_numaddresses)
 	{
-		M_Print(basex + (9 * 8) + 10, y, "NONE KNOWN");
+		M_Print(basex + (9 * 8) + 10, y, M_Loc ("$menu_none_known", "NONE KNOWN"));
 		y += 8;
 	}
 	else
@@ -10485,12 +10493,12 @@ void M_LanConfig_Draw (void)
 
 		if (cl_contentfilter.value && !ip_temporarily_visible[0]) // woods #contentfilter
 		{
-			M_Print(basex + (9 * 8) + 10, y, "local: click to view");
+			M_Print(basex + (9 * 8) + 10, y, M_Loc ("$menu_local_click_to_view", "local: click to view"));
 			ip_clickables[0].width = 13 * 8; // Width of "click to view" text
 		}
 		else 
 		{
-		M_Print(basex + (9 * 8) + 10, y, va("local: %s", cached_addresses[0]));
+		M_Print(basex + (9 * 8) + 10, y, va(M_Loc ("$menu_local_colon_s", "local: %s"), cached_addresses[0]));
 		}
 		y += 8;
 
@@ -10504,18 +10512,18 @@ void M_LanConfig_Draw (void)
 
 		if (cl_contentfilter.value && !ip_temporarily_visible[1]) // woods #contentfilter
 		{
-			M_Print(basex + (9 * 8) + 10, y, "ext:   click to view");
+			M_Print(basex + (9 * 8) + 10, y, M_Loc ("$menu_ext_click_to_view", "ext:   click to view"));
 			ip_clickables[1].width = 13 * 8; // Width of "click to view" text
 		}
 		else 
 		{
-		M_Print(basex + (9 * 8) + 10, y, va("ext:   %s", my_public_ip));
+		M_Print(basex + (9 * 8) + 10, y, va(M_Loc ("$menu_ext_colon_s", "ext:   %s"), my_public_ip));
 		}
 		y += 8;
 	}
 
 	y+=8;	//for the port's box
-	M_Print (basex, y, "Port:");
+	M_Print (basex, y, M_Loc ("$menu_port_colon", "Port:"));
 	M_DrawTextBox (basex+8*10, y-8, 6, 1);
 	M_Print (basex+9*10, y, lanConfig_portname);
 	if (lanConfig_cursor == 0)
@@ -10528,7 +10536,7 @@ void M_LanConfig_Draw (void)
 	if (StartingGame)
 	{
 		y += 8;
-		M_Print(basex, y, "Protocol:");
+		M_Print(basex, y, M_Loc ("$menu_protocol_colon", "Protocol:"));
 
 
 		// Get the protocol description based on the current cursor value
@@ -10549,27 +10557,27 @@ void M_LanConfig_Draw (void)
 	{
 		y += 8;
 		
-		M_Print (basex, y, "Search for local games...");
+		M_Print (basex, y, M_Loc ("$menu_search_for_local_games", "Search for local games..."));
 		if (lanConfig_cursor == 1)
 			M_DrawCharacter (basex-8, y, 12+((int)(realtime*4)&1));
 		y+=8;
 
-		M_Print (basex, y, "Search for public games...");
+		M_Print (basex, y, M_Loc ("$menu_search_for_public_games", "Search for public games..."));
 		if (lanConfig_cursor == 2)
 			M_DrawCharacter (basex-8, y, 12+((int)(realtime*4)&1));
 		y+=8;
 
-		M_Print(basex, y, "History"); // woods #historymenu
+		M_Print(basex, y, M_Loc ("$menu_history", "History")); // woods #historymenu
 		if (lanConfig_cursor == 3)
 			M_DrawCharacter(basex - 8, y, 12 + ((int)(realtime * 4) & 1));
 		y += 8;
 
-		M_Print(basex, y, "Bookmarks"); // woods #bookmarksmenu
+		M_Print(basex, y, M_Loc ("$menu_bookmarks", "Bookmarks")); // woods #bookmarksmenu
 		if (lanConfig_cursor == 4)
 			M_DrawCharacter(basex - 8, y, 12 + ((int)(realtime * 4) & 1));
 		y += 8;
 
-		M_Print (basex, y, "Join game at:");
+		M_Print (basex, y, M_Loc ("$menu_join_game_at_colon", "Join game at:"));
 		y+=24;
 		M_DrawTextBox (basex+8, y-8, 22, 1);
 		M_Print (basex+16, y, lanConfig_joinname);
@@ -10583,7 +10591,7 @@ void M_LanConfig_Draw (void)
 	else
 	{
 		M_DrawTextBox (basex, y-8, 2, 1);
-		M_Print (basex+8, y, "OK");
+		M_Print (basex+8, y, M_Loc ("$menu_ok", "OK"));
 		if (lanConfig_cursor == 2)
 			M_DrawCharacter (basex-8, y, 12+((int)(realtime*4)&1));
 		y += 16;
@@ -10592,7 +10600,7 @@ void M_LanConfig_Draw (void)
 	if (realtime < copy_message_time)
 	{
 		char copy_message[256];
-		snprintf(copy_message, sizeof(copy_message), "copied %s", last_copied_ip);
+		snprintf(copy_message, sizeof(copy_message), M_Loc ("$menu_copied_colon_s", "copied %s"), last_copied_ip);
 		M_PrintRGBA(basex, y + 8, copy_message, CL_PLColours_Parse("0xffffff"), 0.5f, false);
 	}
 
@@ -10958,7 +10966,7 @@ void M_History_Draw(void)
 	else
 		M_Ticker_Update(&historymenu.ticker);
 
-	Draw_String(x, y - 28, "History");
+	Draw_String(x, y - 28, M_Loc ("$menu_history", "History"));
 	M_DrawQuakeBar(x - 8, y - 16, cols + 2);
 
 	M_List_GetVisibleRange(&historymenu.list, &firstvis, &numvis);
@@ -11022,7 +11030,7 @@ void M_History_Draw(void)
 		if (historymenu.list.scroll + historymenu.list.viewsize < historymenu.list.numitems)
 			M_DrawEllipsisBar(x, y + historymenu.list.viewsize * 8, cols);
 	}
-	M_PrintWhite(x, y + 2 + historymenu.list.viewsize * 8 + 10, "ctrl+backspace: delete");
+	M_PrintWhite(x, y + 2 + historymenu.list.viewsize * 8 + 10, M_Loc ("$menu_ctrl_backspace_delete", "ctrl+backspace: delete"));
 }
 
 qboolean M_History_Match(int index, char initial)
@@ -11241,7 +11249,7 @@ void M_Bookmarks_Draw(void)
 	else
 		M_Ticker_Update(&bookmarksmenu.ticker);
 
-	Draw_String(x, y - 28, "Bookmarks");
+	Draw_String(x, y - 28, M_Loc ("$menu_bookmarks", "Bookmarks"));
 	M_DrawQuakeBar(x - 8, y - 16, cols + 2);
 
 	M_List_GetVisibleRange(&bookmarksmenu.list, &firstvis, &numvis);
@@ -11312,7 +11320,7 @@ void M_Bookmarks_Draw(void)
 			M_DrawEllipsisBar(x, y + bookmarksmenu.list.viewsize * 8, cols);
 	}
 
-	M_Print(x, y + 2 + bookmarksmenu.list.viewsize * 8 + 20, "ctrl+  a:add  e:edit  backspace:delete");
+	M_Print(x, y + 2 + bookmarksmenu.list.viewsize * 8 + 20, M_Loc ("$menu_ctrl_a_add_e_edit_backspace_delete", "ctrl+  a:add  e:edit  backspace:delete"));
 }
 
 qboolean M_Bookmarks_Match(int index, char initial)
@@ -11477,16 +11485,16 @@ void M_Shortcut_Bookmarks_Edit_f(void)
 
 void M_Bookmarks_Edit_Draw(void)
 {
-	M_Print(10, 40, "Hostname/IP");
+	M_Print(10, 40, M_Loc ("$menu_hostname_ip", "Hostname/IP"));
 	M_DrawTextBox(6, 46, 38, 1);
 	M_PrintWhite(14, 54, temp_name);
 
-	M_Print(10, 72, "Bookmark Name");
+	M_Print(10, 72, M_Loc ("$menu_bookmark_name", "Bookmark Name"));
 	M_DrawTextBox(6, 78, 38, 1);
 	M_PrintWhite(14, 86, temp_alias);
 
 	M_DrawTextBox(6, 106 - 8, 14, 1);
-	M_Print(15, 106, "Accept Changes");
+	M_Print(15, 106, M_Loc ("$menu_accept_changes", "Accept Changes"));
 
 
 	M_DrawCharacter(0, bookmarks_edit_cursor_table[bookmarks_edit_cursor], 12 + ((int)(realtime * 4) & 1));
@@ -11934,45 +11942,44 @@ void M_GameOptions_Draw (void)
 	int y = 40;
 
 	M_DrawTransPic (16, 4, Draw_CachePic ("gfx/qplaque.lmp") );
-	p = Draw_CachePic ("gfx/p_multi.lmp");
-	M_DrawPic ( (320-p->width)/2, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_multiplayer", "MULTIPLAYER")); // BDD3
 
 	M_DrawTextBox (152, y-8, 10, 1);
-	M_Print (160, y, "begin game");
+	M_Print (160, y, M_Loc ("$menu_begin_game", "begin game"));
 	y+=16;
 
-	M_Print (0, y, "      Max players");
+	M_Print (0, y, M_Loc ("$menu_max_players", "      Max players"));
 	M_Print (160, y, va("%i", maxplayers) );
 	y+=8;
 
-	M_Print (0, y, "           Public");
+	M_Print (0, y, M_Loc ("$menu_public", "           Public"));
 	if (sv_public.value)
-		M_Print (160, y, "Yes");
+		M_Print (160, y, M_Loc ("$menu_yes", "Yes"));
 	else
-		M_Print (160, y, "No");
+		M_Print (160, y, M_Loc ("$menu_no", "No"));
 	y+=8;
 
-	M_Print (0, y, "        Game Type");
+	M_Print (0, y, M_Loc ("$menu_game_type", "        Game Type"));
 	if (coop.value)
-		M_Print (160, y, "Cooperative");
+		M_Print (160, y, M_Loc ("$menu_cooperative", "Cooperative"));
 	else
-		M_Print (160, y, "Deathmatch");
+		M_Print (160, y, M_Loc ("$menu_deathmatch", "Deathmatch"));
 	y+=8;
 
-	M_Print (0, y, "         Teamplay");
+	M_Print (0, y, M_Loc ("$menu_teamplay", "         Teamplay"));
 	if (rogue)
 	{
 		const char *msg;
 
 		switch((int)teamplay.value)
 		{
-			case 1: msg = "No Friendly Fire"; break;
-			case 2: msg = "Friendly Fire"; break;
-			case 3: msg = "Tag"; break;
-			case 4: msg = "Capture the Flag"; break;
-			case 5: msg = "One Flag CTF"; break;
-			case 6: msg = "Three Team CTF"; break;
-			default: msg = "Off"; break;
+			case 1: msg = M_Loc ("$menu_no_friendly_fire", "No Friendly Fire"); break;
+			case 2: msg = M_Loc ("$menu_friendly_fire", "Friendly Fire"); break;
+			case 3: msg = M_Loc ("$menu_tag", "Tag"); break;
+			case 4: msg = M_Loc ("$menu_capture_the_flag", "Capture the Flag"); break;
+			case 5: msg = M_Loc ("$menu_one_flag_ctf", "One Flag CTF"); break;
+			case 6: msg = M_Loc ("$menu_three_team_ctf", "Three Team CTF"); break;
+			default: msg = M_Loc ("$menu_off", "Off"); break;
 		}
 		M_Print (160, y, msg);
 	}
@@ -11982,46 +11989,46 @@ void M_GameOptions_Draw (void)
 
 		switch((int)teamplay.value)
 		{
-			case 1: msg = "No Friendly Fire"; break;
-			case 2: msg = "Friendly Fire"; break;
-			default: msg = "Off"; break;
+			case 1: msg = M_Loc ("$menu_no_friendly_fire", "No Friendly Fire"); break;
+			case 2: msg = M_Loc ("$menu_friendly_fire", "Friendly Fire"); break;
+			default: msg = M_Loc ("$menu_off", "Off"); break;
 		}
 		M_Print (160, y, msg);
 	}
 	y+=8;
 
-	M_Print (0, y, "            Skill");
+	M_Print (0, y, M_Loc ("$menu_skill", "            Skill"));
 	if (!coop.value && !HasBots()) // woods #botdetect
 	{ 
-		M_PrintRGBA(160, y, "Normal difficulty", CL_PLColours_Parse("0xffffff"), 0.5f, true);
+		M_PrintRGBA(160, y, M_Loc ("$menu_normal_difficulty", "Normal difficulty"), CL_PLColours_Parse("0xffffff"), 0.5f, true);
 	}
 	else if (skill.value == 0)
 		M_Print (160, y, "Easy difficulty");
 	else if (skill.value == 1)
-		M_Print (160, y, "Normal difficulty");
+		M_Print (160, y, M_Loc ("$menu_normal_difficulty", "Normal difficulty"));
 	else if (skill.value == 2)
-		M_Print (160, y, "Hard difficulty");
+		M_Print (160, y, M_Loc ("$menu_hard_difficulty", "Hard difficulty"));
 	else
-		M_Print (160, y, "Nightmare difficulty");
+		M_Print (160, y, M_Loc ("$menu_nightmare_difficulty", "Nightmare difficulty"));
 	y+=8;
 
-	M_Print (0, y, "       Frag Limit");
+	M_Print (0, y, M_Loc ("$menu_frag_limit", "       Frag Limit"));
 	if (fraglimit.value == 0)
-		M_Print (160, y, "none");
+		M_Print (160, y, M_Loc ("$menu_none", "none"));
 	else
-		M_Print (160, y, va("%i frags", (int)fraglimit.value));
+		M_Print (160, y, va(M_Loc ("$menu_i_frags", "%i frags"), (int)fraglimit.value));
 	y+=8;
 
-	M_Print (0, y, "       Time Limit");
+	M_Print (0, y, M_Loc ("$menu_time_limit", "       Time Limit"));
 	if (timelimit.value == 0)
-		M_Print (160, y, "none");
+		M_Print (160, y, M_Loc ("$menu_none", "none"));
 	else
-		M_Print (160, y, va("%i minutes", (int)timelimit.value));
+		M_Print (160, y, va(M_Loc ("$menu_i_minutes", "%i minutes"), (int)timelimit.value));
 	y+=8;
 
 	y+=8;
 
-	M_Print (0, y, "          Episode");
+	M_Print (0, y, M_Loc ("$menu_episode", "          Episode"));
 	// MED 01/06/97 added hipnotic episodes
 	if (hipnotic)
 		M_Print (160, y, hipnoticepisodes[startepisode].description);
@@ -12032,7 +12039,7 @@ void M_GameOptions_Draw (void)
 		M_Print (160, y, episodes[startepisode].description);
 	y+=8;
 
-	M_Print (0, y, "            Level");
+	M_Print (0, y, M_Loc ("$menu_level", "            Level"));
 	// MED 01/06/97 added hipnotic episodes
 	if (hipnotic)
 	{
@@ -12064,11 +12071,11 @@ void M_GameOptions_Draw (void)
 	}
 	y +=24;
 	// Add new option
-	M_Print(0, y, "     Custom Level");
+	M_Print(0, y, M_Loc ("$menu_custom_level", "     Custom Level"));
 	if (m_skill_mapname[0])
 		M_PrintWhite(160, y, m_skill_mapname);
 	else
-		M_Print(160, y, "...");
+		M_Print(160, y, M_Loc ("$menu_crosshair_value_placeholder", "..."));
 	y += 8;
 
 // line cursor
@@ -12299,11 +12306,10 @@ void M_Search_Draw (void)
 	qpic_t	*p;
 	int x;
 
-	p = Draw_CachePic ("gfx/p_multi.lmp");
-	M_DrawPic ( (320-p->width)/2, 4, p);
+	M_DrawLocTitle (4, M_Loc ("$menu_multiplayer", "MULTIPLAYER")); // BDD3
 	x = (320/2) - ((12*8)/2) + 4;
 	M_DrawTextBox (x-8, 32, 12, 1);
-	M_Print (x, 40, "Searching...");
+	M_Print (x, 40, M_Loc ("$menu_searching_ellipsis", "Searching..."));
 
 	if(slistInProgress)
 	{
@@ -12323,7 +12329,7 @@ void M_Search_Draw (void)
 		return;
 	}
 
-	M_PrintWhite ((320/2) - ((22*8)/2), 64, "No Quake servers found");
+	M_PrintWhite ((320/2) - ((22*8)/2), 64, M_Loc ("$menu_no_quake_servers_found", "No Quake servers found"));
 	if ((realtime - searchCompleteTime) < 3.0)
 		return;
 
@@ -12876,7 +12882,7 @@ void M_ServerList_Draw (void)
 		M_Ticker_Update(&serversmenu.ticker);
 	}
 
-	Draw_String(x, y - 28, "Servers");
+	Draw_String(x, y - 28, M_Loc ("$menu_servers", "Servers"));
 	M_DrawQuakeBar(x - 8, y - 16, cols + 2);
 
 	M_List_GetVisibleRange(&serversmenu.list, &firstvis, &numvis);
@@ -13221,7 +13227,7 @@ void M_Mods_Draw(void)
 	else
 		M_Ticker_Update(&modsmenu.ticker);
 
-	Draw_String(x, y - 28, "Mods");
+	Draw_String(x, y - 28, M_Loc ("$menu_mods", "Mods"));
 	M_DrawQuakeBar(x - 8, y - 16, cols + 2);
 
 	M_List_GetVisibleRange(&modsmenu.list, &firstvis, &numvis);
@@ -13483,7 +13489,7 @@ void M_Demos_Draw (void)
     else
         M_Ticker_Update(&demosmenu.ticker);
 
-    Draw_String(x, y - 28, "Demos");
+    Draw_String(x, y - 28, M_Loc ("$menu_demos", "Demos"));
     M_DrawQuakeBar(x - 8, y - 16, cols + 2);
 
     M_List_GetVisibleRange(&demosmenu.list, &firstvis, &numvis);
@@ -13757,6 +13763,11 @@ static struct
 	{"menu_bookmarks", M_Menu_Bookmarks_f}, // woods #bookmarksmenu
 	{"bookmark", M_Shortcut_Bookmarks_Edit_f}, // woods #bookmarksmenu
 	{"menu_history", M_Menu_History_f}, // woods #historymenu
+	{"menu_campaign", M_Menu_Campaign_f}, // BDD3
+	{"menu_horde", M_Menu_Horde_f}, // BDD3
+	{"menu_lore", M_Menu_Lore_f}, // BDD3 (this port only)
+	{"menu_controller", M_Menu_Controller_f}, // BDD3 (this port only)
+	{"menu_languages", M_Menu_Languages_f}, // BDD3 (this port only)
 };
 
 //=============================================================================
@@ -13864,6 +13875,11 @@ void M_ToggleMenu (int mode)
 	}
 	else if (mode == 0)
 		return;
+	if (mode == 'E') // BDD3: the game-over menu opens the load menu
+	{
+		M_Menu_Load_f ();
+		return;
+	}
 	if (mode == -1 && key_dest == key_console)
 	{
 		Con_ToggleConsole_f ();
@@ -13895,6 +13911,8 @@ void M_Init (void)
 		MQC_Shutdown();
 }
 
+
+#include "bdd3_menu.c" // BDD3
 
 void M_Draw (void)
 {
@@ -14072,7 +14090,27 @@ void M_Draw (void)
 		break;
 
 	case m_help:
-		M_Help_Draw ();
+		M_Pages_Draw (&helpmenu);
+		break;
+
+	case m_lore:
+		M_Pages_Draw (&loremenu);
+		break;
+
+	case m_campaign:
+		M_JsonMaps_Draw (&campaignmenu);
+		break;
+
+	case m_horde:
+		M_JsonMaps_Draw (&hordemenu);
+		break;
+
+	case m_languages:
+		M_Languages_Draw ();
+		break;
+
+	case m_controller:
+		M_Controller_Draw ();
 		break;
 
 	case m_quit:
@@ -14231,7 +14269,27 @@ void M_Keydown (int key)
 		return;
 
 	case m_help:
-		M_Help_Key (key);
+		M_Pages_Key (&helpmenu, key);
+		return;
+
+	case m_lore:
+		M_Pages_Key (&loremenu, key);
+		return;
+
+	case m_campaign:
+		M_Campaign_Key (key);
+		return;
+
+	case m_horde:
+		M_Horde_Key (key);
+		return;
+
+	case m_languages:
+		M_Languages_Key (key);
+		return;
+
+	case m_controller:
+		M_Controller_Key (key);
 		return;
 
 	case m_quit:
@@ -14391,6 +14449,31 @@ void M_Mousemove(int x, int y) // woods #mousemenu
 		//case m_quit:
 		//	M_Quit_Mousemove (x, y);
 		//	return;
+
+	case m_help:
+		M_Pages_Mousemove (&helpmenu, y);
+		return;
+
+	case m_lore:
+		M_Pages_Mousemove (&loremenu, y);
+		return;
+
+	case m_campaign:
+		M_JsonMaps_Mousemove (&campaignmenu, y);
+		return;
+
+	case m_horde:
+		M_JsonMaps_Mousemove (&hordemenu, y);
+		return;
+
+	case m_languages:
+		M_List_Mousemove (&languagelist, y - 32);
+		return;
+
+	case m_controller:
+		M_UpdateCursor (y, 48, 8, countof (controlleritems), &controller_cursor);
+		return;
+
 
 	case m_lanconfig:
 		M_LanConfig_Mousemove(x, y);

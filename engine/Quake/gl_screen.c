@@ -25,6 +25,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "time.h"
 #include "quakedef.h"
+#include "bdd3_text.h"
+#include "bdd3_menu.h"
+#ifdef __SWITCH__
+#include "nx_log.h"
+#endif
 
 /*
 
@@ -612,6 +617,18 @@ void SCR_DrawCenterString (void) //actually do the drawing
 
 	do
 	{
+		if (BDD3_GlyphsActive ()) // BDD3: count UTF-8 characters, not bytes
+		{
+			const char *s = start;
+			for (l = 0; l < 40 && *s && *s != '\n'; l++)
+				BDD3_DecodeChar (&s);
+			BDD3_DrawText ((320 - l*8)/2, y, start, q_min (l, remaining + 1), 255, 255, 255);
+			remaining -= l;
+			if (remaining < 0)
+				return;
+			l = 0;
+		}
+		else
 	// scan the width of the line
 		for (l=0 ; l<40 ; l++)
 			if (start[l] == '\n' || !start[l])
@@ -4276,6 +4293,14 @@ void SCR_ScreenShot_f (void)
 		q_snprintf(imagename, sizeof(imagename), "screenshots/qssm_%s_%s.%s", cl.mapname, str, ext);
 
 	q_snprintf(checkname, sizeof(checkname), "%s/%s", com_gamedir, imagename);
+	if (Sys_FileType(checkname) & FS_ENT_FILE) // BDD3: second screenshot in the same second
+	{
+		static int serial;
+		char base[MAX_OSPATH];
+		COM_StripExtension(imagename, base, sizeof(base));
+		q_snprintf(imagename, sizeof(imagename), "%s_%03d.%s", base, ++serial, ext);
+		q_snprintf(checkname, sizeof(checkname), "%s/%s", com_gamedir, imagename);
+	}
 
 //get data
 	if (!(buffer = (byte *) malloc(glwidth*glheight*3)))
@@ -4373,6 +4398,10 @@ void SCR_EndLoadingPlaque (void)
 const char	*scr_notifystring;
 qboolean	scr_drawdialog;
 
+#ifdef __SWITCH__
+static qboolean	scr_dialogbuttons; // BDD3-NX: the dialog is a question, name the buttons
+#endif
+
 void SCR_DrawNotifyString (void) // woods add ^m support
 {
 	const char	*start;
@@ -4386,6 +4415,35 @@ void SCR_DrawNotifyString (void) // woods add ^m support
 	start = scr_notifystring;
 
 	y = 200 * 0.35; //johnfitz -- stretched overlays
+
+	if (BDD3_GlyphsActive ()) // BDD3: UTF-8 text; ^m has no meaning in a one-colour font
+	{
+		while (*start)
+		{
+			char line[256];
+			int n = 0;
+			for (; *start && *start != '\n'; start++)
+			{
+				if (start[0] == '^' && start[1] == 'm')
+					start++;
+				else if (n < (int) sizeof (line) - 1)
+					line[n++] = *start;
+			}
+			line[n] = 0;
+			Draw_String ((320 - BDD3_CountChars (line) * 8) / 2, y, line);
+			y += 8;
+			if (*start)
+				start++;
+		}
+#ifdef __SWITCH__
+		if (scr_dialogbuttons) // the game's texts only name the y and n keys
+		{
+			static const char hint[] = "A = y   B = n";
+			Draw_String ((320 - (int)(sizeof (hint) - 1) * 8) / 2, y + 8, hint);
+		}
+#endif
+		return;
+	}
 
 	while (*start)
 	{
@@ -4495,10 +4553,17 @@ int SCR_ModalMessage (const char *text, float timeout) //johnfitz -- timeout
 
 // draw a fresh screen
 	scr_drawdialog = true;
+#ifdef __SWITCH__
+	scr_dialogbuttons = !timeout;
+#endif
 	SCR_UpdateScreen ();
 	scr_drawdialog = false;
 
 	S_ClearBuffer ();		// so dma doesn't loop current sound
+
+#ifdef __SWITCH__
+	NX_Log ("dialog: %s", text);
+#endif
 
 	time1 = Sys_DoubleTime () + timeout; //johnfitz -- timeout
 	time2 = 0.0f; //johnfitz -- timeout
@@ -4520,6 +4585,11 @@ int SCR_ModalMessage (const char *text, float timeout) //johnfitz -- timeout
 		 lastkey != K_MOUSE4 &&
 		 time2 <= time1);
 	Key_EndInputGrab ();
+
+#ifdef __SWITCH__
+	NX_Log ("dialog closed: %s", time2 > time1 ? "timeout" :
+		(lastchar == 'y' || lastchar == 'Y' || lastkey == K_ABUTTON) ? "yes" : "no");
+#endif
 
 //	SCR_UpdateScreen (); //johnfitz -- commented out
 
@@ -5276,6 +5346,13 @@ void SCR_UpdateScreen (void)
 			Draw_ConsoleBackground ();
 		Draw_FadeScreen ();
 		SCR_DrawNotifyString ();
+	}
+	else if (bdd3_drawgameover) // BDD3
+	{
+		if (con_forcedup)
+			Draw_ConsoleBackground ();
+		Draw_FadeScreen ();
+		BDD3_GameOver_Draw ();
 	}
 	else if (scr_drawloading) //loading
 	{

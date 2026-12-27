@@ -34,6 +34,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #endif
 #include "quakedef.h"
 #include "q_ctype.h"
+#include "bdd3_text.h"
 #include <errno.h> // woods
 
 int 		con_linewidth;
@@ -1109,7 +1110,7 @@ static void Con_Print (const char *txt)
 
 		default:	// display character and advance
 			y = con_current % con_totallines;
-			con_text[y*con_linewidth+con_x] = c | mask;
+			con_text[y*con_linewidth+con_x] = c; // BDD3: no "| mask", the glyph font has one colour and text is UTF-8
 			con_x++;
 			if (con_x >= con_linewidth)
 				con_x = 0;
@@ -2840,6 +2841,29 @@ static float Con_NotifyAlpha (double time)
 
 /*
 ================
+Con_DrawLine -- BDD3: a line of con_text is con_linewidth bytes of UTF-8
+================
+*/
+static void Con_DrawLine (int y, const char *text)
+{
+	char	buf[1024];
+	int		x, len = q_min (con_linewidth, (int) sizeof (buf) - 1);
+
+	if (BDD3_GlyphsActive ())
+	{
+		memcpy (buf, text, len);
+		while (len > 0 && (buf[len - 1] == ' ' || !buf[len - 1]))
+			len--;
+		buf[len] = 0;
+		Draw_String (8, y, buf);
+		return;
+	}
+	for (x = 0; x < con_linewidth; x++)
+		Draw_Character ((x + 1)<<3, y, text[x]);
+}
+
+/*
+================
 Con_DrawNotify
 
 Draws the last few lines of output transparently over the game top
@@ -2870,8 +2894,7 @@ void Con_DrawNotify (void)
 
 		clearnotify = 0;
 
-		for (x = 0; x < con_linewidth; x++)
-			Draw_CharacterRGBA ((x+1)<<3, v, text[x], CL_PLColours_Parse("0xffffff"), alpha); // woods #confade
+		Con_DrawLine (v, text); // BDD3
 
 		v += 8;
 
@@ -3045,8 +3068,7 @@ void Con_DrawConsole (int lines, qboolean drawinput)
 			j = 0;
 		text = con_text + (j % con_totallines)*con_linewidth;
 
-		for (x = 0; x < con_linewidth; x++)
-			Draw_Character ( (x + 1)<<3, y, text[x]);
+		Con_DrawLine (y, text); // BDD3
 	}
 
 // draw scrollback arrows

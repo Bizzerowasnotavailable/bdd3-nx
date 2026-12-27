@@ -24,6 +24,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // draw.c -- 2d drawing
 
 #include "quakedef.h"
+#include "bdd3_text.h"
 
 //extern unsigned char d_15to8table[65536]; //johnfitz -- never used
 
@@ -606,6 +607,12 @@ void Draw_Character (int x, int y, int num)
 	/*if (y <= -8)
 		return;			// totally off screen*/ // woods alllow for negative drawing for #observerhud
 
+	if (BDD3_GlyphsActive ())
+	{
+		BDD3_DrawGlyph (x, y, BDD3_LegacyChar (num), 255, 255, 255);
+		return;
+	}
+
 	num &= 255;
 
 	if (num == 32)
@@ -624,10 +631,22 @@ void Draw_Character (int x, int y, int num)
 Draw_CharacterRGBA -- woods -- https://github.com/nzp-team/quakespasm commit c7ba1d4 -- #iwtabcomplete
 ================
 */
+static const byte *Draw_ColourRGB (const plcolour_t *c)
+{
+	return c->type == 2 ? c->rgb : (const byte *) &d_8to24table[(c->basic << 4) + 8];
+}
+
 void Draw_CharacterRGBA (int x, int y, int num, plcolour_t c, float alpha)
 {
 	int				row, col;
 	float			frow, fcol, size;
+
+	if (BDD3_GlyphsActive ()) // the game's glyph text ignores alpha
+	{
+		const byte *rgb = Draw_ColourRGB (&c);
+		BDD3_DrawGlyph (x, y, BDD3_LegacyChar (num), rgb[0], rgb[1], rgb[2]);
+		return;
+	}
 
 	num &= 255;
 
@@ -693,6 +712,13 @@ void Draw_Character_Rotation (int x, int y, int num, int rotation) // woods #mov
 
 	glTranslatef(-4, -4, 0); // Move back by the offset
 
+	if (BDD3_GlyphsActive ())
+	{
+		BDD3_DrawGlyph (0, 0, BDD3_LegacyChar (num), 255, 255, 255);
+		glPopMatrix();
+		return;
+	}
+
 	glBegin(GL_QUADS);
 
 	int row, col;
@@ -730,6 +756,12 @@ void Draw_String (int x, int y, const char *str)
 	//if (y <= -8) // woods enabled for more printing options #varmatchclock
 	//	return;			// totally off screen
 
+	if (BDD3_GlyphsActive ())
+	{
+		BDD3_DrawText (x, y, str, INT_MAX, 255, 255, 255);
+		return;
+	}
+
 	GL_Bind (char_texture);
 	glBegin (GL_QUADS);
 
@@ -753,6 +785,13 @@ void Draw_StringRGBA (int x, int y, const char* str, plcolour_t c, float alpha)
 {
 	//if (y <= -8) // woods enabled for more printing options #varmatchclock
 	//	return;			// totally off screen
+
+	if (BDD3_GlyphsActive ())
+	{
+		const byte *rgb = Draw_ColourRGB (&c);
+		BDD3_DrawText (x, y, str, INT_MAX, rgb[0], rgb[1], rgb[2]);
+		return;
+	}
 
 	glEnable(GL_BLEND);
 

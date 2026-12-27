@@ -1,6 +1,7 @@
 # BDD3-NX journey
 
-Port log for the Nintendo Switch NRO of BDD3. Goal: 1:1 engine port (no remake) that runs
+Port log for the Nintendo Switch NRO of BDD3. What was recovered from the PC exe is in
+`docs/REVERSE-ENGINEERING.md`; this file is the history. Goal: 1:1 engine port (no remake) that runs
 the game's own files from `sdmc:/switch/bdd3/`, built only from code in this repo.
 
 ## Findings
@@ -29,8 +30,8 @@ the game's own files from `sdmc:/switch/bdd3/`, built only from code in this rep
     `ex_finaleFinished`, `ex_draw_point/line/arrow/circle/bounds/worldtext/sphere/cylinder`).
     Every name matches an entry in QSS-M's `extensionbuiltins[]`, so QSS-M 1.6.5 loads this
     `progs.dat` without unknown-builtin warnings. Open question: several `ex_draw_*` entries
-    are commented out (inactive) in QSS-M 1.6.5; need to confirm the game never calls them
-    (likely only header leftovers) when campaign/menu behavior is examined.
+    are commented out (inactive) in QSS-M 1.6.5. **Settled (log 11):** the game never calls
+    them.
   - QC strings mention `campaign`, `campaign_valid`; no QC functions/strings for
     campaign/horde/help/lore menus -> those are engine-fork menus, not QC.
 - Upstream QSS-M 1.6.5 has `LOC_LoadFile` and mapdesc JSON (`json.c`/`jsmn.h`) but not the
@@ -44,8 +45,11 @@ the game's own files from `sdmc:/switch/bdd3/`, built only from code in this rep
   exact version, 1.6.5 adds only fixes). Game-specific fork features get re-added later.
 - Platform layer: Switch libnx + SDL2 + EGL + Mesa GL (same pattern as
   Quakespasm-NX-Modern: `main_sdl_nx.c`, `sys_sdl_nx.c`, `pl_nx.c`, glad GL loader).
-- Renderer: bring-up on Mesa GL first; **deko3d backend is the committed next milestone**
-  for performance, as requested (even though original Quake engine GL code does not use it).
+- Renderer: bring-up was on Mesa GL; **deko3d is now the default** (log 14). It implements the
+  GL calls the engine makes, so the engine's renderer files stay as in QSS-M. Mesa GL still
+  builds with `--renderer gl`.
+- Testing: the person who owns the game runs it; every start writes a log to
+  `sdmc:/switch/bdd3/logs/` to work from (log 15).
 - Tooling: Rust `xtask` compiles each C file with `aarch64-none-elf-gcc` and links with
   `aarch64-none-elf-g++ -specs=<dkp>/libnx/switch.specs`; no make, no PowerShell.
   Host builds use `cargo +nightly-x86_64-pc-windows-gnu` (MSVC host linker unavailable here).
@@ -74,16 +78,55 @@ the game's own files from `sdmc:/switch/bdd3/`, built only from code in this rep
 8. **Docs**: README, this log, GPL-2.0 LICENSE (copied from QSS-M). Local commit only.
 9. **Eden test passed**: user confirmed the NRO boots and runs in Eden with the game data in
    `sdmc:/switch/bdd3/` (2026-12-27). Repo pushed to GitHub; open work moved to `TODO.md`.
+10. **Base engine, for the record**: QSS-M 1.6.5 is the engine. Quakespasm-NX-Modern provided the
+    Switch start-up/system/platform files and the GL loader; its gyro and button patches are not
+    ported.
+11. **Fork recovery**: disassembled `AVIAO3GAME.exe` (capstone, rz-ghidra). Found and rebuilt the
+    Unicode glyph text, all fork menus, horde folder switching, the game-over menu and the two
+    fork builtins (`#50 unlock_achievement`, `#71 update_stat`). Correction to log 7: those two
+    numbers are empty slots in stock QSS-M (calling one stops the game), so "all 96 builtins
+    resolve" was wrong until now.
+12. **Music**: Ogg Vorbis through the bundled `stb_vorbis`, no portlib needed. Correction: the
+    game plays loose `id1/Music/trackNN.ogg`; `MusicPak.pk3` uses a DarkPlaces path this engine
+    family never reads.
+13. **Mesa GL problem**: in Eden, `map 1MAPA1` closes the emulator itself (ucrtbase 0xc0000409).
+    Turning things off one at a time pointed to drawing entities: with `-noglslalias` the map
+    runs, but the world has flat colours and no textures. Real hardware unknown. Not fixed;
+    replaced by deko3d.
+14. **deko3d renderer**: `nx_dk.c` + `engine/shaders/` (14 shader variants, compiled by `uam` in
+    xtask). Built with `--gpu-checks` (deko3d's checking library). Not run yet; its calls were
+    compared by reading with the 209 rules in that library.
+15. **Logging**: `nx_log.c` writes one log per start with console, renderer errors, slow frames,
+    speed and a crash report. `xtask symbolize` names the addresses (tried on a made-up log). Not
+    run on the device yet.
+16. **Launcher check**: `AVIAO3.exe` 0x9010 reads `language,N` from `settings.txt`, counts from 0
+    and falls back to row 0. The port did fall back to English; it now matches.
+17. **Report**: `docs/REVERSE-ENGINEERING.md` and the README's status and progress table.
+18. **First run of the deko3d build** (user, Eden, 2026-12-27): menus drawn, map `start` loaded,
+    then Eden closed. The game's log stopped without an error because Eden itself died with an
+    uncaught C++ exception. Eden had dumped our model vertex shader at that second, and another
+    from the Mesa crash in log 13. Its source (build 8aeb5cdd3d, `vk_pipeline_cache.cpp`,
+    `control_flow.cpp`) explains both: the model **fragment** shader compiled to `PRET`, which
+    Eden does not implement, and Eden's error handler hits the same exception again with nothing
+    left to catch it. `PRET` comes from an early `return` in `main()`; QSS-M's GLSL has two. The
+    deko3d shader now has none, and xtask refuses to build a shader that contains it.
+
+19. **Maps run** (user, Eden, 2026-12-27): campaign `start` and horde `horda_favela` played with
+    deko3d, no renderer errors in the logs. Reported bug: a new game or horde started from inside
+    a game freezes or has buggy spawns.
+20. **Whose bug**: both halves are in the PC game too.
+    - Freeze: the log stops right after "New game", in the "are you sure" question.
+      `SCR_ModalMessage` waits forever and the text only names the `y` and `n` keys. PC has the same
+      code and text (0xae920, 0x63700), but a PC has those keys. The port now adds a line with the
+      buttons, logs each question and its answer, and can be closed while one is open.
+    - Spawns: the horde menu never sets the difficulty, on PC either. The buggy run followed a
+      campaign started on Hard; the good one was on the default Normal. On Hard the horde script
+      plans wave 1 as wave 3, which has a boss. Kept, because this is a 1:1 port.
+21. **Speed numbers were wrong**: the log counted every pass of the main loop ("800000 fps"), not
+    drawn frames. Fixed. The loop also spun without a pause, because the game's config sets
+    `sys_throttle 0`; it now sleeps 0.1 ms when no frame is due. Built, not run yet.
 
 ## Next
 
-- See `TODO.md`. The list starts with the deko3d renderer backend, the BDD3 fork menus
-  (campaign/horde/help/lore JSON) and music codecs.
-- **deko3d renderer backend**: replace the Mesa GL raster path with deko3d (texture/model/
-  world surface uploads, GLSL->DKSH shader port or fixed-function emulation for GL 1.1 style
-  draws in `gl_draw.c`/`gl_rsurf.c`/`gl_rmain.c`/`gl_rmodel.c`/`gl_part*.c`).
-- **BDD3 fork feature parity**: campaign.json / horde.json / help.json / lore.json menus and
-  `menu_campaign`/`menu_horde`/`menu_lore` commands (from `AVIAO3GAME.exe` analysis).
-- **Audio**: package music codecs (Vorbis/MP3) and handle `MusicPak.pk3` (ZIP) if upstream
-  QSS-M or the fork reads it; confirm `qssm.pak` loading.
-- **Input parity**: Switch button swap/gyro patches from Quakespasm-NX-Modern if needed.
+- The unconfirmed parts (music, saves, game over, horde back to campaign) and a real Switch. See
+  `TODO.md`.

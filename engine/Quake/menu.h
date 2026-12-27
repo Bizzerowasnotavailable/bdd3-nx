@@ -57,7 +57,12 @@ enum m_state_e {
 	m_bookmarks, // woods #bookmarksmenu
 	m_bookmarks_edit, // woods #bookmarksmenu
 	m_namemaker, // woods #namemaker
-	m_resetconfig
+	m_resetconfig,
+	m_lore, // BDD3
+	m_horde, // BDD3
+	m_controller, // BDD3
+	m_campaign, // BDD3
+	m_languages // BDD3
 };
 
 extern enum m_state_e m_state;

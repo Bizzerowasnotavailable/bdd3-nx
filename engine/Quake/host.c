@@ -23,6 +23,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // host.c -- coordinates spawning and killing of local servers
 
 #include "quakedef.h"
+#include "bdd3_text.h"
 #include "bgmusic.h"
 #include "pmove.h"
 #include <setjmp.h>
@@ -293,7 +294,7 @@ void	Host_FindMaxClients (void)
 #include <opus/opusfile.h>
 #endif
 
-#ifdef USE_CODEC_VORBIS
+#if defined(USE_CODEC_VORBIS) && !defined(__SWITCH__) // BDD3-NX: bundled stb_vorbis
 #include <vorbis/codec.h>
 #endif
 
@@ -363,7 +364,7 @@ void Host_Version_f(void)
 	Con_Printf("%-24s %s\n", "libogg", LIBOGG_VERSION);
 #endif
 
-#ifdef USE_CODEC_VORBIS
+#if defined(USE_CODEC_VORBIS) && !defined(__SWITCH__)
 	{
 		const char* vorbis_ver = vorbis_version_string();
 		const char* version = strstr(vorbis_ver, "libVorbis ");
@@ -1699,7 +1700,7 @@ void Host_Init (void)
 		M_Init(); // woods move this up for tab complete system #iwtabcomplete
 	}
 
-	LOC_Init (); // for 2021 rerelease support.
+	BDD3_InitLanguage (); // BDD3: replaces LOC_Init, which only knows English
 
 	Hunk_AllocName (0, "-HOST_HUNKLEVEL-");
 	host_hunklevel = Hunk_LowMark ();

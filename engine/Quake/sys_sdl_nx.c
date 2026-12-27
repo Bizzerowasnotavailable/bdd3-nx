@@ -26,6 +26,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "arch_def.h"
 #include "quakedef.h"
+#include "nx_log.h"
 
 #include <switch.h>
 #include <sys/types.h>
@@ -273,6 +274,8 @@ void Sys_Error (const char *error, ...)
 	va_end (argptr);
 
 	NX_WriteErrorLog(text);
+	NX_Log ("*** ERROR *** %s (last renderer call: %s)", text, nx_lastcall);
+	NX_LogSync ();
 
 	fputs (errortxt1, stderr);
 	Con_Redirect(NULL);
@@ -281,6 +284,7 @@ void Sys_Error (const char *error, ...)
 	fputs (errortxt2, stderr);
 	fputs (text, stderr);
 	fputs ("\n\n", stderr);
+	NX_LogClose ("error");
 	if (!isDedicated)
 		PL_ErrorDialog(text);
 
@@ -313,6 +317,7 @@ void Sys_Printf (const char *fmt, ...)
 	}
 	*dst = '\0';
 
+	NX_LogText (text);
 	printf ("%s", text);
 	fflush(stdout);
 }
@@ -320,6 +325,7 @@ void Sys_Printf (const char *fmt, ...)
 void Sys_Quit (void)
 {
 	Host_Shutdown();
+	NX_LogClose ("clean exit");
 
 	appletUnlockExit ();
 	exit (0);
@@ -343,6 +349,9 @@ void Sys_Sleep (unsigned long msecs)
 
 void Sys_SendKeyEvents (void)
 {
+	/* The dialogs wait for a key in their own loop, so closing the game has to work from here too. */
+	if (!appletMainLoop ())
+		Sys_Quit ();
 	IN_Commands();		//ericw -- allow joysticks to add keys so they can be used to confirm SCR_ModalMessage
 	IN_SendKeyEvents();
 }

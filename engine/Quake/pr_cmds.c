@@ -21,6 +21,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 */
 
 #include "quakedef.h"
+#include "nx_log.h"
 
 //#define	STRINGTEMP_BUFFERS		16
 //#define	STRINGTEMP_LENGTH		1024
@@ -1868,6 +1869,23 @@ void PR_spawnfunc_misc_model(edict_t *self)
 	PF_sv_makestatic();
 }
 
+
+/*
+BDD3: on PC these write a command to the Steam launcher's named pipe. There is no
+launcher here, so they only log. unlock_achievement does nothing when cheats are on.
+*/
+static void PF_unlock_achievement (void)
+{
+	extern cvar_t sv_cheats;
+	if (!sv_cheats.value)
+		NX_Log ("unlock_achievement %s", G_STRING(OFS_PARM0));
+}
+
+static void PF_update_stat (void)
+{
+	NX_Log ("update_stat %s %i", G_STRING(OFS_PARM0), (int) G_FLOAT(OFS_PARM1));
+}
+
 const builtin_t pr_ssqcbuiltins[] =
 {
 	PF_Fixme,
@@ -1920,7 +1938,7 @@ const builtin_t pr_ssqcbuiltins[] =
 	PF_nextent,
 	PF_particle,
 	PF_changeyaw,
-	PF_Fixme,
+	PF_unlock_achievement,	// BDD3: void(string id) unlock_achievement = #50
 	PF_vectoangles,
 
 	PF_sv_WriteByte,
@@ -1945,7 +1963,7 @@ const builtin_t pr_ssqcbuiltins[] =
 	PF_sv_makestatic,
 
 	PF_sv_changelevel,
-	PF_Fixme,
+	PF_update_stat,			// BDD3: void(string id, float value) update_stat = #71
 
 	PF_cvar_set,
 	PF_centerprint,
