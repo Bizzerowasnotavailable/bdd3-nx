@@ -1258,7 +1258,7 @@ void Draw_GetMenuTransform(vrect_t* bounds, vrect_t* viewport)
 {
 	float s;
 	s = q_min((float)glwidth / 320.0, (float)glheight / 200.0);
-	s = CLAMP(1.0, scr_menuscale.value, s);
+	s = CLAMP(1.0, UI_SCALE(scr_menuscale.value), s);
 	// ericw -- doubled width to 640 to accommodate long keybindings
 	bounds->x = 0;
 	bounds->y = 0;
@@ -1298,7 +1298,7 @@ void GL_SetCanvas (canvastype newcanvas)
 		glViewport (glx, gly, glwidth, glheight);
 		break;
 	case CANVAS_AUTOID: // woods #autoid
-		canvas_scaling = CLAMP(1.0f, scr_conscale.value - 1, (float)glwidth / vid.conwidth);
+		canvas_scaling = CLAMP(1.0f, UI_SCALE(scr_conscale.value - 1), (float)glwidth / vid.conwidth);
 		glOrtho(0, glwidth / canvas_scaling, glheight / canvas_scaling, 0, -99999, 99999);
 		glViewport(glx, gly, glwidth, glheight);
 		break;
@@ -1318,48 +1318,48 @@ void GL_SetCanvas (canvastype newcanvas)
 		break;
 	case CANVAS_MENU:
 		s = q_min((float)glwidth / 320.0f, (float)glheight / 200.0f);
-		s = CLAMP (1.0f, scr_menuscale.value, s);
+		s = CLAMP (1.0f, UI_SCALE(scr_menuscale.value), s);
 		// ericw -- doubled width to 640 to accommodate long keybindings
 		glOrtho (0, 640, 200, 0, -99999, 99999);
 		glViewport (glx + (glwidth - 320*s) / 2, gly + (glheight - 200*s) / 2, 640*s, 200*s);
 		break;
 	case CANVAS_MENU2:
 		s = q_min((float)glwidth / 320.0, (float)glheight / 200.0);
-		s = CLAMP(1.0, scr_menuscale.value-1, s);
+		s = CLAMP(1.0, UI_SCALE(scr_menuscale.value-1), s);
 		// ericw -- doubled width to 640 to accommodate long keybindings
 		glOrtho(0, 640, 200, 0, -99999, 99999);
 		glViewport(glx + (glwidth - 320 * s) / 2, gly + (glheight - 200 * s) / 2, 640 * s, 200 * s);
 		break;
 	case CANVAS_MENUQC:
 		s = q_min((float)glwidth / 320.0, (float)glheight / 200.0);
-		s = CLAMP (1.0, scr_menuscale.value, s);
+		s = CLAMP (1.0, UI_SCALE(scr_menuscale.value), s);
 		glOrtho (0, glwidth/s, glheight/s, 0, -99999, 99999);
 		glViewport (glx, gly, glwidth, glheight);
 		break;
 	case CANVAS_CSQC:
-		s = CLAMP (1.0, scr_sbarscale.value, (float)glwidth / 320.0);
+		s = CLAMP (1.0, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0);
 		glOrtho (0, glwidth/s, glheight/s, 0, -99999, 99999);
 		glViewport (glx, gly, glwidth, glheight);
 		break;
 	case CANVAS_MOD:       //  woods added for server join messages, flag status, etc #modprint #centerprintbg
 		s = (float)glwidth / vid.conwidth; //use console scale
-		s = CLAMP (1, scr_conscale.value, s);
+		s = CLAMP (1, UI_SCALE(scr_conscale.value), s);
 		glOrtho (-320, 640, 400, 0, -99999, 99999);
 		glViewport (glx + (glwidth - 960*s) / 2, gly + (glheight - 525*s) / 1.25, 960*s, 400*s);
 		break;
 	case CANVAS_HINT: // woods #qssmhints
-		s = CLAMP(1.0f, scr_conscale.value, (float)glwidth / vid.conwidth);
+		s = CLAMP(1.0f, UI_SCALE(scr_conscale.value), (float)glwidth / vid.conwidth);
 		glOrtho(0.0f, 800.0f, 500.0f, 0.0f, -99999.0f, 99999.0f);
 		glViewport(glx + (glwidth - 800.0f * s) / 2.0f, gly + (glheight - 500.0f * s) / 2.0f, 800.0f * s, 500.0f * s);
 		break;
 	case CANVAS_OBSERVER:    //  woods for #observer mode #centerprintbg
 		s = (float)glwidth / vid.conwidth; //use console scale
-		s = CLAMP(1, scr_conscale.value, s);
+		s = CLAMP(1, UI_SCALE(scr_conscale.value), s);
 		glOrtho (-320, 640, 400, 0, -99999, 99999);
-		glViewport (glx + (glwidth - 960*s) / 2, gly + (glheight - 750*s) / (scr_conscale.value - 1) / 1.25, 960*s, 400*s);
+		glViewport (glx + (glwidth - 960*s) / 2, gly + (glheight - 750*s) / (UI_SCALE(scr_conscale.value - 1)) / 1.25, 960*s, 400*s);
 		break;
 	case CANVAS_SBAR:
-		s = CLAMP (1.0, scr_sbarscale.value, (float)glwidth / 320.0);
+		s = CLAMP (1.0, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0);
 		/*if (cl.gametype == GAME_DEATHMATCH) // woods #sbarmiddle
 		{
 			glOrtho (0, glwidth / s, 48, 0, -99999, 99999);
@@ -1372,22 +1372,22 @@ void GL_SetCanvas (canvastype newcanvas)
 		}
 		break;
 	case CANVAS_SBAR2: // woods #speed #speedometer
-		s = CLAMP (1.0, scr_sbarscale.value, (float)glwidth / 320.0);
+		s = CLAMP (1.0, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0);
 		glOrtho (0, 320, 270, 0, -99999, 99999);
 		glViewport (glx + (glwidth - 320*s) / 2, gly, 320*s, 270*s);
 		break;
 	case CANVAS_IBAR_QW: //split for cleaner QW hud support // woods #sbarstyles
-        s = CLAMP (1.0, scr_sbarscale.value, (float)glwidth / 320.0);
+        s = CLAMP (1.0, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0);
         glOrtho (0, 44, 188, 0, -99999, 99999);
         glViewport (glwidth - 44*s, 48*s, 44*s, 188*s);
         break;
 	case CANVAS_CROSSHAIR: //0,0 is center of viewport
-		s = CLAMP (1.0f, scr_crosshairscale.value, 10.0f);
+		s = CLAMP (1.0f, UI_SCALE(scr_crosshairscale.value), 10.0f);
 		glOrtho (scr_vrect.width/-2/s, scr_vrect.width/2/s, scr_vrect.height/2/s, scr_vrect.height/-2/s, -99999, 99999);
 		glViewport (scr_vrect.x, glheight - scr_vrect.y - scr_vrect.height, scr_vrect.width & ~1, scr_vrect.height & ~1);
 		break;
 	case CANVAS_CROSSHAIR2: //0,0 is center of viewport -- woods #texturepointer
-		s = CLAMP(1.0f, scr_conscale.value, 10.0f);
+		s = CLAMP(1.0f, UI_SCALE(scr_conscale.value), 10.0f);
 		glOrtho(scr_vrect.width / -2 / s, scr_vrect.width / 2 / s, scr_vrect.height / 2 / s, scr_vrect.height / -2 / s, -99999, 99999);
 		glViewport(scr_vrect.x, glheight - scr_vrect.y - scr_vrect.height, scr_vrect.width & ~1, scr_vrect.height & ~1);
 		break;
@@ -1412,37 +1412,37 @@ void GL_SetCanvas (canvastype newcanvas)
 		glViewport (glx, gly - 100*s, 320*s, 200*s);
 		break;
 	case CANVAS_IBAR_QWQE: // woods for QE hud, scr_sbar 3
-		s = CLAMP(1.0, scr_sbarscale.value / 1.4, (float)glwidth / 320.0);
+		s = CLAMP(1.0, UI_SCALE(scr_sbarscale.value / 1.4), (float)glwidth / 320.0);
 		glOrtho(0, 44, 188, 0, -99999, 99999);
 		glViewport(glwidth - 65 * s, 117 * s, 44 * s, 188 * s);
 		break;
 	case CANVAS_SBARQE: // woods for QE hud, scr_sbar 3
-		s = CLAMP(1.0, scr_conscale.value, (float)glwidth / 320.0);
+		s = CLAMP(1.0, UI_SCALE(scr_conscale.value), (float)glwidth / 320.0);
 		glOrtho(0, 320, 48, 0, -99999, 99999);
 		glViewport(glx + (glwidth - 320 * s) / 2, gly, 320 * s, 48 * s);
 		break;
 	case CANVAS_BOTTOMLEFTQE: // woods for QE hud, scr_sbar 3
-		s = CLAMP(1.0, scr_sbarscale.value, (float)glwidth / 320.0);
+		s = CLAMP(1.0, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0);
 		glOrtho(0, 320, 200, 0, -99999, 99999);
 		glViewport(glx, gly, 320 * s, 200 * s);
 		break;
 	case CANVAS_BOTTOMLEFTQESCORES: // woods for QE hud, scr_sbar 3
-		s = CLAMP(1.0, scr_sbarscale.value / 1.2, (float)glwidth / 320.0);
+		s = CLAMP(1.0, UI_SCALE(scr_sbarscale.value / 1.2), (float)glwidth / 320.0);
 		glOrtho(0, 320, 300, 0, -99999, 99999);
 		glViewport(glx, gly, 320 * s, 300 * s);
 		break;
 	case CANVAS_BOTTOMLEFTQESMALL: // woods for QE hud, scr_sbar 3
-		s = CLAMP(1.0, scr_sbarscale.value/1.2, (float)glwidth / 320.0);
+		s = CLAMP(1.0, UI_SCALE(scr_sbarscale.value / 1.2), (float)glwidth / 320.0);
 		glOrtho(0, 320, 200, 0, -99999, 99999);
 		glViewport(glx, gly, 320 * s, 200 * s);
 		break;
 	case CANVAS_BOTTOMRIGHTQE: // woods for QE hud, scr_sbar 3
-		s = CLAMP(1.0, scr_sbarscale.value, (float)glwidth / 320.0);
+		s = CLAMP(1.0, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0);
 		glOrtho(0, 320, 200, 0, -99999, 99999);
 		glViewport(glx + glwidth - 320 * s, gly, 320 * s, 200 * s);
 		break;
 	case CANVAS_BOTTOMRIGHTQESMALL: // woods for QE hud, scr_sbar 3
-		s = CLAMP(1.0, scr_sbarscale.value / 1.2, (float)glwidth / 320.0);
+		s = CLAMP(1.0, UI_SCALE(scr_sbarscale.value / 1.2), (float)glwidth / 320.0);
 		glOrtho(0, 320, 200, 0, -99999, 99999);
 		glViewport(glx + glwidth - 320 * s, gly, 320 * s, 200 * s);
 		break;

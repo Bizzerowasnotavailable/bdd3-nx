@@ -8013,9 +8013,9 @@ void renderSmoothDot(float cx, float cy, float size);
 
 void M_DrawMenuCrosshair(int x, int y)
 {
-	float base_scale = CLAMP(1.0f, scr_crosshairscale.value, 10.0f);
+	float base_scale = CLAMP(1.0f, UI_SCALE(scr_crosshairscale.value), 10.0f);
 	float menu_scale = q_min((float)glwidth / 320.0f, (float)glheight / 200.0f);
-	menu_scale = CLAMP(1.0f, scr_menuscale.value, menu_scale);
+	menu_scale = CLAMP(1.0f, UI_SCALE(scr_menuscale.value), menu_scale);
 
 	// Adjust scale to match viewport
 	float s = (base_scale / menu_scale) / 1.0f;
@@ -13770,7 +13770,7 @@ void M_Draw (void)
 	if (cls.menu_qcvm.extfuncs.m_draw)
 	{	//Spike -- menuqc
 		float s = q_min((float)glwidth / 320.0, (float)glheight / 200.0);
-		s = CLAMP (1.0, scr_menuscale.value, s);
+		s = CLAMP (1.0, UI_SCALE(scr_menuscale.value), s);
 		if (!host_initialized)
 			return;
 		MQC_Begin();

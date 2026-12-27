@@ -188,7 +188,7 @@ Things that differ from the PC game on purpose:
 | Save hint (`qc_tutorial`) | Names the F keys | Names the buttons bound to the same commands |
 | Main loop between frames | Spins (`sys_throttle 0`) | Sleeps 0.1 ms at a time |
 | Glyph images | All 20 loaded at start (about 45 MB) | Loaded when first needed |
-| Screen size | Chosen in the video menu | 1280x720 in handheld, 1920x1080 docked, follows the console |
+| Screen size | Chosen in the video menu | 1280x720 in handheld, 1920x1080 docked, follows the console. In handheld the UI scale cvars are multiplied by 720/1080, so menus, HUD and console keep the docked layout |
 | Search boxes and name fields | Typed on a keyboard | Switch on-screen keyboard (`Y` in search boxes; `A` or `Y` on name fields); a keyboard still works |
 | Horde row when Levels is hidden | Row and action do not match | Fixed |
 | Skill menu's start-map flag after picking a level | Left over from the previous choice | Reset |
@@ -227,5 +227,6 @@ Oddities that are the PC game's own, so the port keeps them (Basis: code, data):
 | Crash report | The tool that reads crash addresses was tested on a made-up log. **Not run yet** |
 | Music, saving, loading, game over | Work in Eden, confirmed by a person |
 | Switching back from horde to the campaign, anti-aliasing 2x, 4x and 8x | Work in Eden, confirmed by a person, no renderer errors in the logs |
-| 720p handheld / 1080p docked, on-screen keyboard | Written and built. **Not run yet** |
+| 720p handheld / 1080p docked, including a dock/undock change in a map | Work in Eden, confirmed by a person |
+| Handheld UI size (scale cvars x height/1080), on-screen keyboard | Written and built. **Not run yet** |
 | Real Switch hardware | **Not run yet** |

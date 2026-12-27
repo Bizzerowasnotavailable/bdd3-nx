@@ -11,10 +11,10 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
   is GitHub release `v1.0.0`.
 - Since then: unused code and the Mesa GL build removed (NRO 8.4 MB -> 2.9 MB, commit
   `963d0e7`), 720p handheld / 1080p docked, and the Switch on-screen keyboard.
-- First run of the 2.9 MB build (Eden, by the user): menus worked, and a dock/undock change was
-  logged (720p, 1080p, 720p), but a map crashed at once because the cleanup had left every GL
-  function pointer NULL (JOURNEY log 29). The fix is built and **not run yet**. The on-screen
-  keyboard has not been tried yet.
+- The 2.9 MB build with the GL pointer fix runs in Eden (user): campaign and horde maps,
+  anti-aliasing, and dock/undock changes (720p, 1080p) inside a map. Its menus, HUD and console
+  were too big in handheld mode; the UI scale fix is built and **not run yet** (JOURNEY log 30).
+- The on-screen keyboard has not been tried yet (no `osk:` lines in any log).
 - The user does the game testing. Work from the newest `sdmc:/switch/bdd3/logs/run-*.log`; do not
   assume a part works because it compiles.
 - No game code or game data is tracked in git. Keep it that way (`og game/`, `dist/`, `target/`
@@ -22,10 +22,8 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 
 ## P0 - needs a run by the user
 
-- [ ] A map with the 2.9 MB build and the GL pointer fix: campaign and horde.
-- [ ] Resolution: the Eden logs already show `deko3d: starting, 1280x720` in handheld mode and
-  `deko3d: now 1920x1080` / `deko3d: now 1280x720` after a dock/undock change. Check the picture,
-  HUD, menus and console at 720p (Eden handheld) and at 1080p, and with a map running at each.
+- [ ] Handheld UI size: in handheld mode the menus, HUD and console should keep the docked layout
+  (only smaller). Docked must look the same as before.
 - [ ] On-screen keyboard: `Y` in search boxes (Options, Maps, Keys, Mouse, Graphics, Sound, Game,
   HUD, Crosshair, Console, Extras, Video, Reset config, Campaign and Horde map lists), `A` on
   Setup (Hostname, Your name) and Bookmarks edit fields, `Y` in the name maker and LAN config
@@ -45,6 +43,8 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 
 ## Done
 
+- [x] 2.9 MB build and GL pointer fix: campaign and horde maps run in Eden; a dock/undock change
+  in a map works (720p and 1080p).
 - [x] Unused code removed: Mesa GL build, other-platform files, QSS-M Makefiles, dead functions
   (`963d0e7`).
 - [x] On-screen keyboard (`nx_osk.c`, `menu.c`) and 720p/1080p switch (`nx_dk.c`, `gl_vidsdl.c`)

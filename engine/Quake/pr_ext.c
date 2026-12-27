@@ -33,10 +33,10 @@ static float PR_GetVMScale(void)
 	if (qcvm == &cls.menu_qcvm)
 	{
 		s = q_min((float)glwidth / 320.0, (float)glheight / 200.0);
-		s = CLAMP (1.0, scr_menuscale.value, s);
+		s = CLAMP (1.0, UI_SCALE(scr_menuscale.value), s);
 	}
 	else
-		s = CLAMP (1.0, scr_sbarscale.value, (float)glwidth / 320.0);
+		s = CLAMP (1.0, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0);
 	return s;
 }
 

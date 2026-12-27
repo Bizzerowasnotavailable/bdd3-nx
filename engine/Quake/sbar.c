@@ -400,7 +400,7 @@ void Sbar_DrawScrollString (int x, int y, int width, const char *str)
 	float scale;
 	int strLen, totalLen, ofs, left;
 
-	scale = CLAMP (1.0f, scr_sbarscale.value, (float)glwidth / 320.0f);
+	scale = CLAMP (1.0f, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0f);
 	left = (x + 5) * scale;
 	//if (cl.gametype != GAME_DEATHMATCH) // woods sbar now middle default
 		left += (((float)glwidth - 320.0 * scale) / 2);
@@ -2048,7 +2048,7 @@ void Sbar_Draw (void)
 	if (cl.qcvm.extfuncs.CSQC_DrawHud && !qcvm)
 	{
 		qboolean deathmatchoverlay = false;
-		float s = CLAMP (1.0, scr_sbarscale.value, (float)glwidth / 320.0);
+		float s = CLAMP (1.0, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0);
 		sb_updates++;
 		GL_SetCanvas (CANVAS_CSQC); //johnfitz
 		glEnable (GL_BLEND);	//in the finest tradition of glquake, we litter gl state calls all over the place. yay state trackers.
@@ -2110,7 +2110,7 @@ void Sbar_Draw (void)
 		Sbar_Voice(16);
 
 	//johnfitz -- don't waste fillrate by clearing the area behind the sbar // woods edited for #sbarstyles
-	w = CLAMP (320.0f, scr_sbarscale.value * 320.0f, (float)glwidth);
+	w = CLAMP (320.0f, UI_SCALE(scr_sbarscale.value) * 320.0f, (float)glwidth);
 	if (sb_lines && glwidth > w)
 		Draw_TileClear (0, glheight - sb_lines, glwidth, sb_lines);
 
@@ -2667,7 +2667,7 @@ void Sbar_MiniDeathmatchOverlay (void)
 	float	scale; //johnfitz
 	scoreboard_t	*s;
 
-	scale = CLAMP (1.0f, scr_sbarscale.value, (float)glwidth / 320.0f); //johnfitz
+	scale = CLAMP (1.0f, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0f); //johnfitz
 
 	//MAX_SCOREBOARDNAME = 32, so total width for this overlay plus sbar is 632, but we can cut off some i guess
 	if (glwidth/scale < 512 || scr_viewsize.value >= 120) //johnfitz -- test should consider scr_sbarscale
@@ -2737,7 +2737,7 @@ void Sbar_IntermissionOverlay (void)
 
 	if (cl.qcvm.extfuncs.CSQC_DrawScores && !qcvm)
 	{
-		float s = CLAMP (1.0, scr_sbarscale.value, (float)glwidth / 320.0);
+		float s = CLAMP (1.0, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0);
 		GL_SetCanvas (CANVAS_CSQC);
 		glEnable (GL_BLEND);
 		glDisable (GL_ALPHA_TEST);

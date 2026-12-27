@@ -276,7 +276,7 @@ void IN_MouseMotion(int dx, int dy, int wx, int wy)
 		{
 			float s;
 			s = q_min((float)glwidth / 320.0, (float)glheight / 200.0);
-			s = CLAMP (1.0, scr_menuscale.value, s);
+			s = CLAMP (1.0, UI_SCALE(scr_menuscale.value), s);
 			wx /= s;
 			wy /= s;
 
@@ -304,7 +304,7 @@ void IN_MouseMotion(int dx, int dy, int wx, int wy)
 		PR_SwitchQCVM(&cl.qcvm);
 		if (qcvm->cursorforced)
 		{
-			float s = CLAMP (1.0, scr_sbarscale.value, (float)glwidth / 320.0);
+			float s = CLAMP (1.0, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0);
 			wx /= s;
 			wy /= s;
 

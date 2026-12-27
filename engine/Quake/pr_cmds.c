@@ -2345,10 +2345,10 @@ static void PF_cvar_menuhack (void)
 		if (qcvm == &cls.menu_qcvm)
 		{
 			s = q_min((float)glwidth / 320.0, (float)glheight / 200.0);
-			s = CLAMP (1.0, scr_menuscale.value, s);
+			s = CLAMP (1.0, UI_SCALE(scr_menuscale.value), s);
 		}
 		else
-			s = CLAMP (1.0, scr_sbarscale.value, (float)glwidth / 320.0);
+			s = CLAMP (1.0, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0);
 		G_FLOAT(OFS_RETURN) = vid.width/s;
 	}
 	else if (!strcmp(str, "vid_conheight"))
@@ -2356,10 +2356,10 @@ static void PF_cvar_menuhack (void)
 		if (qcvm == &cls.menu_qcvm)
 		{
 			s = q_min((float)glwidth / 320.0, (float)glheight / 200.0);
-			s = CLAMP (1.0, scr_menuscale.value, s);
+			s = CLAMP (1.0, UI_SCALE(scr_menuscale.value), s);
 		}
 		else
-			s = CLAMP (1.0, scr_sbarscale.value, (float)glwidth / 320.0);
+			s = CLAMP (1.0, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0);
 		G_FLOAT(OFS_RETURN) = vid.height/s;
 	}
 	else

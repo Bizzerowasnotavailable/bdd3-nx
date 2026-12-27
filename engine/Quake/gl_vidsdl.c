@@ -66,6 +66,9 @@ static void GL_Init (void);
 static void GL_SetupState (void); //johnfitz
 
 viddef_t	vid;				// global video state
+#ifdef __SWITCH__
+float vid_uiscale = 1.0f;	// 720/1080 in handheld, see vid.h
+#endif
 modestate_t	modestate = MS_UNINIT;
 qboolean	scr_skipupdate;
 
@@ -399,6 +402,9 @@ static void VID_UpdateSize (void)
 {
 	vid.width = VID_GetCurrentWidth ();
 	vid.height = VID_GetCurrentHeight ();
+#ifdef __SWITCH__
+	vid_uiscale = vid.height / 1080.0f;
+#endif
 	SCR_Conwidth_f (NULL);
 
 	q_snprintf (videosetg, sizeof (videosetg), "%dx%dx%d %dHz (%d-bit z-buffer, %dx FSAA)", // woods #q_sysinfo (qrack)

@@ -158,8 +158,16 @@ the game's own files from `sdmc:/switch/bdd3/`, built only from code in this rep
     NULL `GL_EnableVertexAttribArrayFunc`. The cleanup had removed the `SDL_GL_GetProcAddress` ->
     `NXDK_GetProcAddress` mapping from `nx_dk.h`, so `GL_CheckExtensions` got NULL for every GL
     function and the log said "GLSL not available". The mapping is restored. Built; not run yet.
+30. **Handheld UI too big** (user, Eden): the 2.9 MB build with the fix played campaign and horde
+    maps and changed resolution inside a map. In handheld mode the menus, HUD and console stayed
+    at their 1080p pixel size, so they filled 1.5 times more of the screen. The scale cvars
+    (`scr_menuscale`, `scr_sbarscale`, `scr_conscale`, `scr_crosshairscale`) count pixels per
+    virtual unit and the game's `config.cfg` keeps values for 1080p. The port now multiplies them
+    by `vid.height / 1080` (`UI_SCALE` in `vid.h`, `vid_uiscale` in `gl_vidsdl.c`) at every place
+    that sizes or places UI. Handheld gets the docked layout; docked is unchanged, and the cvars
+    and `config.cfg` keep their 1080p values. Built; not run yet.
 
 ## Next
 
-- A run of the 2.9 MB build with the fix (map, then the on-screen keyboard). Then a real Switch.
-  See `TODO.md`.
+- A run of the handheld UI size fix, and of the on-screen keyboard (no `osk:` lines in the logs
+  yet). Then a real Switch. See `TODO.md`.

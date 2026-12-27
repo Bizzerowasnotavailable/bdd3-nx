@@ -18,9 +18,10 @@ is playable: maps, combat, horde, music, saving and the game-over menu work in t
 Eden emulator with the deko3d renderer. **It has not been tried on a real Switch
 yet.**
 
-After the last confirmed build, three changes were made and **have not been run
-yet**: the code cleanup, 720p in handheld mode and 1080p in docked mode (it was
-always 1080p), and the on-screen keyboard.
+It renders at 1280x720 in handheld mode and 1920x1080 when docked, and follows a
+dock or undock change while running. A fix for the handheld UI size (menus, HUD and
+console kept their 1080p pixel size at 720p) and the on-screen keyboard **have not
+been run yet**.
 
 Known differences from the PC game:
 
@@ -59,7 +60,7 @@ deko3d renderer               nx_dk.c, engine/shaders/       ██████�
 Log and crash report          nx_log.c                       ██████████ 100%  log yes, crash no
 Controller                    in_sdl.c                       █████████░  90%  yes
 On-screen keyboard            nx_osk.c, menu.c               ██████████ 100%  not yet
-720p/1080p by console mode    nx_dk.c, gl_vidsdl.c           ██████████ 100%  not yet
+720p/1080p by console mode    nx_dk.c, gl_vidsdl.c           ██████████ 100%  yes, UI fix not run
 ```
 
 Search boxes and name fields no longer need a keyboard: the port opens the Switch's

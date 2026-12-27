@@ -32,6 +32,16 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define GAMMA_MAX	3.0
 #define GAMMA_MIN	0.5 // woods #gammaclamp
 
+#ifdef __SWITCH__
+/* The UI scale cvars (menu, HUD, console, crosshair) count pixels per virtual
+ * unit and are saved for 1080p. In handheld mode vid_uiscale is 720/1080, so
+ * the same layout keeps its size on the 1280x720 screen as on 1920x1080. */
+extern float vid_uiscale;
+#define UI_SCALE(v) ((v) * vid_uiscale)
+#else
+#define UI_SCALE(v) (v)
+#endif
+
 // moved here for global use -- kristian
 typedef enum { MS_UNINIT, MS_WINDOWED, MS_FULLSCREEN } modestate_t;
 

@@ -823,7 +823,7 @@ static void SCR_CalcRefdef (void)
 
 	//johnfitz -- rewrote this section
 	size = scr_viewsize.value;
-	scale = CLAMP (1.0f, scr_sbarscale.value, (float)glwidth / 320.0f);
+	scale = CLAMP (1.0f, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0f);
 
 	if (size >= 120 || cl.intermission || (scr_sbaralpha.value < 1 || cl.qcvm.extfuncs.CSQC_DrawHud || cl.qcvm.extfuncs.CSQC_UpdateView)) //johnfitz -- scr_sbaralpha.value. Spike -- simple csqc assumes fullscreen video the same way.
 		sb_lines = 0;
@@ -912,7 +912,7 @@ SCR_Conwidth_f -- johnfitz -- called when scr_conwidth or scr_conscale changes
 void SCR_Conwidth_f (cvar_t *var)
 {
 	vid.recalc_refdef = 1;
-	vid.conwidth = (scr_conwidth.value > 0) ? (int)scr_conwidth.value : (scr_conscale.value > 0) ? (int)(vid.width/scr_conscale.value) : vid.width;
+	vid.conwidth = (scr_conwidth.value > 0) ? (int)scr_conwidth.value : (scr_conscale.value > 0) ? (int)(vid.width/UI_SCALE(scr_conscale.value)) : vid.width;
 	vid.conwidth = CLAMP (320, vid.conwidth, vid.width);
 	vid.conwidth &= 0xFFFFFFF8;
 	vid.conheight = vid.conwidth * vid.height / vid.width;
@@ -2450,7 +2450,7 @@ void IN_ObsFragsClick(int x, int y) // woods #eyemouse
 	// Calculate row based on sbar mode
 	if (clampedSbar == 3)
 	{
-		scale = CLAMP(1.0, scr_sbarscale.value / 1.2, (float)glwidth / 320.0);
+		scale = CLAMP(1.0, UI_SCALE(scr_sbarscale.value / 1.2), (float)glwidth / 320.0);
 		x = (int)(x / scale);
 		y = (int)((viewport.height - y) / scale);
 		y = 300 - y;
@@ -4558,8 +4558,8 @@ static qboolean Pong_GetPauseRect(float sc,
 
 	/* 1. Base menu-scale used by the *actual* canvas ------------------- */
 	float menuscale =
-		cl.match_pause_time ? scr_menuscale.value - 1.f   // CANVAS_MENU2
-		: scr_menuscale.value;        // CANVAS_MENU
+		cl.match_pause_time ? UI_SCALE(scr_menuscale.value - 1.f)   // CANVAS_MENU2
+		: UI_SCALE(scr_menuscale.value);        // CANVAS_MENU
 	menuscale = Clamp(menuscale, 1.f, menuscale);             // keep ≥ 1
 
 	const float msc = Clamp(q_min((float)glwidth / 320.f,
@@ -5163,7 +5163,7 @@ void SCR_UpdateScreen (void)
 
 	if (cl.worldmodel && cl.qcvm.worldmodel && cl.qcvm.extfuncs.CSQC_UpdateView)
 	{
-		float s = CLAMP (1.0, scr_sbarscale.value, (float)glwidth / 320.0);
+		float s = CLAMP (1.0, UI_SCALE(scr_sbarscale.value), (float)glwidth / 320.0);
 		SCR_SetUpToDrawConsole ();
 		GL_SetCanvas (CANVAS_CSQC);
 
