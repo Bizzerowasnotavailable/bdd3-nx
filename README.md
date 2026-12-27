@@ -80,7 +80,8 @@ is in [docs/REVERSE-ENGINEERING.md](docs/REVERSE-ENGINEERING.md).
    ```
 
    The Windows programs (`.exe`, `.dll`) are not needed.
-2. Copy `bdd3-nx.nro` to `sdmc:/switch/`.
+2. Copy `bdd3-nx.nro` from the [latest release](https://github.com/Bizzerowasnotavailable/bdd3-nx/releases/latest)
+   to `sdmc:/switch/`.
 3. Start it from the homebrew menu. On a console, open the homebrew menu by
    holding **R** while starting a game, so the port gets all the memory.
 

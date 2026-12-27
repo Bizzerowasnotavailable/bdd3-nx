@@ -13,7 +13,7 @@ use std::sync::Mutex;
 
 const APP_TITLE: &str = "BDD3-NX";
 const APP_AUTHOR: &str = "Bizzero";
-const APP_VERSION: &str = "0.1.0";
+const APP_VERSION: &str = "1.0.0";
 const TARGET_NAME: &str = "bdd3-nx";
 
 /// Engine sources (QSS-M 1.6.5 core + Switch platform layer).
@@ -306,6 +306,8 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         "-fno-strict-aliasing".into(),
         "-fno-omit-frame-pointer".into(), // backtraces in crash logs
         "-ffunction-sections".into(),
+        // `__FILE__` and debug info must not carry the builder's folder names.
+        format!("-ffile-prefix-map={}=.", root.display()),
         "-std=gnu11".into(),
         "-I".into(), src_dir.display().to_string(),
         "-I".into(), gen_dir.display().to_string(),
