@@ -176,9 +176,15 @@ the game's own files from `sdmc:/switch/bdd3/`, built only from code in this rep
     buttons by position: SDL A is the bottom button (Switch B), SDL B the right one (Switch A),
     SDL X/Y the top/left ones (Switch Y/X). `IN_KeyForControllerButton` in `in_sdl.c` now maps
     them to the game's B/A/Y/X on Switch builds. Built; not run yet.
+33. **1.1.0** (user, Eden): the handheld UI size, the face buttons and dock/undock toggles in a
+    map work. `run-133006` starts in handheld (720p), plays `start` at 59.5 fps, then toggles
+    docked <-> handheld four times. No log has `osk:` lines yet, so the on-screen keyboard is
+    still not tried. The log ends right after a toggle without `end of run`, and one Eden log
+    still shows the `appletGetMessage` panic: the handheld hang is open and the user will help
+    test it later. Release 1.1.0 holds the 2.9 MB NRO. See `TODO.md`.
 
 ## Next
 
-- Fix the handheld hang (JOURNEY log 31). Then a run of the face buttons, the handheld UI size
-  and the on-screen keyboard (no `osk:` lines in the logs yet). Then a real Switch. See
-  `TODO.md`.
+- The handheld hang (JOURNEY log 31), with the user.
+- A run of the on-screen keyboard (no `osk:` lines in the logs yet).
+- A real Switch. See `TODO.md`.

@@ -13,7 +13,7 @@ use std::sync::Mutex;
 
 const APP_TITLE: &str = "BDD3-NX";
 const APP_AUTHOR: &str = "Bizzero";
-const APP_VERSION: &str = "1.0.0";
+const APP_VERSION: &str = "1.1.0";
 const TARGET_NAME: &str = "bdd3-nx";
 
 /// Engine sources (QSS-M 1.6.5 core + Switch platform layer), in engine/Quake.

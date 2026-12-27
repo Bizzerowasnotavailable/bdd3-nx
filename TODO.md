@@ -13,14 +13,14 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
   `963d0e7`), 720p handheld / 1080p docked, and the Switch on-screen keyboard.
 - The 2.9 MB build with the GL pointer fix runs in Eden (user): campaign and horde maps,
   anti-aliasing, and dock/undock changes (720p, 1080p) inside a map.
-- The UI scale fix (commit `5394f00`) hangs in handheld mode: started in handheld, or after a
-  docked -> handheld switch in a map or in the difficulty menu. Docked maps run. One Eden log
-  shows a libnx userspace panic after the switch: `appletGetMessage` stopped with
-  `BadAppletReceiveMessage` (JOURNEY log 31). Not fixed yet.
-- Face buttons: SDL's Switch mapping names the buttons by position, so physical B acted as A and
-  physical X as Y. `in_sdl.c` now maps them back to the names on the pad (JOURNEY log 32).
-  Built; not run yet.
+- Build `b795086` (user, Eden): the handheld UI has the docked layout at 720p, the face
+  buttons act by the names on the pad, and dock/undock toggles in a map work (`run-133006`
+  starts in handheld, plays `start` at 59.5 fps, then toggles docked <-> handheld four times).
 - The on-screen keyboard has not been tried yet (no `osk:` lines in any log).
+- The handheld hang is still open: `run-133006` ends right after a toggle without `end of run`,
+  and an earlier Eden log shows a libnx userspace panic in `appletGetMessage`
+  (`BadAppletReceiveMessage`, JOURNEY log 31). The user will help test it later.
+- Release `v1.1.0` holds the 2.9 MB NRO.
 - The user does the game testing. Work from the newest `sdmc:/switch/bdd3/logs/run-*.log`; do not
   assume a part works because it compiles.
 - No game code or game data is tracked in git. Keep it that way (`og game/`, `dist/`, `target/`
@@ -28,10 +28,8 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 
 ## P0 - needs a run by the user
 
-- [ ] Handheld mode crash: no hang when the game starts in handheld or after a dock/undock
-  switch (see Current state and JOURNEY log 31).
-- [ ] Handheld UI size: in handheld mode the menus, HUD and console should keep the docked layout
-  (only smaller). Docked must look the same as before.
+- [ ] Handheld hang: the game can stop in handheld mode after a dock/undock switch (see Current
+  state and JOURNEY log 31). The user will help test it later.
 - [ ] On-screen keyboard: `Y` in search boxes (Options, Maps, Keys, Mouse, Graphics, Sound, Game,
   HUD, Crosshair, Console, Extras, Video, Reset config, Campaign and Horde map lists), `A` on
   Setup (Hostname, Your name) and Bookmarks edit fields, `Y` in the name maker and LAN config
@@ -47,10 +45,13 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 - [ ] Look at one PC screenshot of Options to settle the arrow after "languages".
 - [ ] Decide whether to keep the PC game's horde difficulty bug (JOURNEY log 20). One line in
   `M_Horde_Key` (`skill 1`) would end it.
-- [ ] After the new changes pass, publish a new release (for example 1.1.0) with the 2.9 MB NRO.
 
 ## Done
 
+- [x] Release 1.1.0 with the 2.9 MB NRO (`b795086` + version bump).
+- [x] Handheld UI size: menus, HUD and console keep the docked layout at 720p (user, Eden).
+- [x] Face buttons: A, B, X and Y act by the names printed on the pad (user, Eden).
+- [x] 720p handheld / 1080p docked, with dock/undock toggles in a map (user, Eden).
 - [x] 2.9 MB build and GL pointer fix: campaign and horde maps run in Eden; a dock/undock change
   in a map works (720p and 1080p).
 - [x] Unused code removed: Mesa GL build, other-platform files, QSS-M Makefiles, dead functions

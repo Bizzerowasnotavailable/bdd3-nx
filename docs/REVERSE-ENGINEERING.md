@@ -227,6 +227,7 @@ Oddities that are the PC game's own, so the port keeps them (Basis: code, data):
 | Crash report | The tool that reads crash addresses was tested on a made-up log. **Not run yet** |
 | Music, saving, loading, game over | Work in Eden, confirmed by a person |
 | Switching back from horde to the campaign, anti-aliasing 2x, 4x and 8x | Work in Eden, confirmed by a person, no renderer errors in the logs |
-| 720p handheld / 1080p docked, including a dock/undock change in a map | Work in Eden, confirmed by a person |
-| Handheld UI size (scale cvars x height/1080), on-screen keyboard | Written and built. **Not run yet** |
+| 720p handheld / 1080p docked, including dock/undock changes in a map | Work in Eden, confirmed by a person |
+| Handheld UI size (scale cvars x height/1080) and face button names | Work in Eden, confirmed by a person |
+| On-screen keyboard | Written and built. **Not run yet** |
 | Real Switch hardware | **Not run yet** |
