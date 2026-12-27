@@ -84,14 +84,13 @@ void	VID_Update (vrect_t *rects);
 // flushes the given rectangles from the view buffer to the screen
 
 void VID_SyncCvars (void);
-
-void VID_Toggle (void);
+const char *VID_MenuSearchText (void);
 
 void *VID_GetWindow (void);
 qboolean VID_HasMouseOrInputFocus (void);
 qboolean VID_IsMinimized (void);
 void	VID_Lock (void);
-void	VID_SetWindowCaption(const char *newcaption);
+void	VID_SetWindowCaption (const char *newcaption); // QC cl_setwindowcaption, a no-op on Switch
 void	VID_SetWindowTitle(const char* title); // github.com/andrei-drexler/ironwail (Show game summary in window title)
 
 void VID_UpdateCursor(void);

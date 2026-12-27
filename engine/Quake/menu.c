@@ -26,6 +26,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "json.h" // woods #serversmenu
 #include "bdd3_text.h"
 #include "bdd3_menu.h"
+#include "nx_osk.h"
 
 // BDD3: see bdd3_menu.c
 const char *M_Loc (const char *key, const char *fallback);
@@ -1221,12 +1222,64 @@ void M_DeletePrevWord(listsearch_t* search)
 
 	/* 2.  walk backwards until we hit the previous space */
 	while (pos > 0 && !q_isspace(search->text[pos - 1]))
-		--pos;
-
-	/* 3.  shrink the string */
+		--pos;	/* 3.  shrink the string */
 	search->len = pos;
 	search->text[pos] = '\0';
 }
+
+#ifdef __SWITCH__
+/*
+================
+M_SearchOSK
+
+Y in a menu with a search box opens the Switch's on-screen keyboard. The text is
+typed through the menu's own key handler, so the filter is the same.
+================
+*/
+static void M_SearchOSK (void (*keyfn) (int), const char *current)
+{
+	char	buf[64];
+	int		i, n;
+
+	if (!NX_OSK ("Search", current, buf, sizeof (buf)))
+		return;
+	n = 0;
+	for (i = 0; buf[i]; i++)
+		if ((unsigned char) buf[i] >= 32 && (unsigned char) buf[i] < 127)
+			buf[n++] = buf[i];
+	buf[n] = 0;
+	if (current && *current)
+		keyfn (K_ESCAPE);	// clears the old search and stays in the menu
+	for (i = 0; i < n; i++)
+		keyfn (buf[i]);
+	Key_ClearStates ();		// buttons were let go while the keyboard was open
+}
+
+/*
+================
+M_FieldOSK
+
+The on-screen keyboard for a name or address field. digits limits it to numbers.
+================
+*/
+static void M_FieldOSK (const char *guide, char *field, size_t size, qboolean digits)
+{
+	char	buf[64];
+	size_t	i, n = 0;
+
+	if (size > sizeof (buf))
+		size = sizeof (buf);
+	if (!NX_OSK (guide, field, buf, size))
+		return;
+	for (i = 0; buf[i]; i++)
+		if (digits ? (buf[i] >= '0' && buf[i] <= '9')
+			: ((unsigned char) buf[i] >= 32 && (unsigned char) buf[i] < 127))
+			buf[n++] = buf[i];
+	buf[n] = 0;
+	q_strlcpy (field, buf, size);
+	Key_ClearStates ();
+}
+#endif
 
 //=============================================================================
 
@@ -2154,6 +2207,14 @@ void M_Maps_Key(int key)
 {
     int x, y;
 
+#ifdef __SWITCH__
+	if (key == K_YBUTTON)
+	{
+		M_SearchOSK (M_Maps_Key, mapsmenu.list.search.text);
+		return;
+	}
+#endif
+
 	if (keydown[K_CTRL])
 	{
 		if ((key == 'u' || key == 'U') && mapsmenu.list.search.len > 0)
@@ -2941,14 +3002,25 @@ void M_Setup_Key (int k)
 					colordelta = true;
 				}
 		}
-		break;
-
-	case K_ENTER:
+		break;	case K_ENTER:
 	case K_KP_ENTER:
 	case K_ABUTTON:
 	case K_MOUSE1: // woods #mousemenu
+#ifdef __SWITCH__
+		if (setup_cursor == 0)
+		{
+			M_FieldOSK (M_Loc ("$menu_hostname", "Hostname"), setup_hostname, sizeof (setup_hostname), false);
+			return;
+		}
+		if (setup_cursor == 1)
+		{
+			M_FieldOSK (M_Loc ("$menu_your_name", "Your name"), setup_myname, sizeof (setup_myname), false);
+			return;
+		}
+#else
 		if (setup_cursor == 0 || setup_cursor == 1)
 			return;
+#endif
 
 		if (setup_cursor == 3 || setup_cursor == 4) // inc 1 both woods #namemaker
 			goto forward;
@@ -3267,6 +3339,11 @@ void M_NameMaker_Key (int k)
 			SDL_OpenURL("https://q1tools.github.io/namemaker/");
 		}
 		break;
+#ifdef __SWITCH__
+	case K_YBUTTON:
+		M_FieldOSK (M_Loc ("$menu_your_name", "Your name"), namemaker_name, sizeof (namemaker_name), false);
+		break;
+#endif
 
 	default:
 		if (k < 32 || k > 127)
@@ -3742,6 +3819,13 @@ static const char* M_Options_GetItemText(int index)
 
 void M_Options_Key (int k)
 {
+#ifdef __SWITCH__
+	if (k == K_YBUTTON)
+	{
+		M_SearchOSK (M_Options_Key, optionsmenu.list.search.text);
+		return;
+	}
+#endif
 	// Handle search functionality first
 	if (k == K_ESCAPE)
 	{
@@ -4387,11 +4471,18 @@ void M_Keys_Key(int k)
 				M_UnbindCommand(bindnames[actual_idx].cmd);
 			sprintf(cmd, "bind \"%s\" \"%s\"\n", Key_KeynumToString(k), bindnames[actual_idx].cmd);
 			Cbuf_InsertText(cmd);
-		}
-		bind_grab = false;
+		}		bind_grab = false;
 		IN_UpdateGrabs();
 		return;
 	}
+
+#ifdef __SWITCH__
+	if (k == K_YBUTTON)
+	{
+		M_SearchOSK (M_Keys_Key, keysmenu.search.text);
+		return;
+	}
+#endif
 
 	if (keydown[K_CTRL])
 	{
@@ -4741,6 +4832,13 @@ void M_Mouse_Key(int k)
 		}
 		return;
 	}
+#ifdef __SWITCH__
+	if (k == K_YBUTTON)
+	{
+		M_SearchOSK (M_Mouse_Key, mousemenu.search.text);
+		return;
+	}
+#endif
 
 	// Handle search functionality first
 	if (k == K_ESCAPE)
@@ -5429,6 +5527,13 @@ void M_Graphics_Key(int k)
 		}
 		return;
 	}
+#ifdef __SWITCH__
+	if (k == K_YBUTTON)
+	{
+		M_SearchOSK (M_Graphics_Key, graphicsmenu.search.text);
+		return;
+	}
+#endif
 
 	// Handle search functionality first
 	if (k == K_ESCAPE)
@@ -5987,6 +6092,13 @@ void M_Sound_Key(int k)
 		}
 		return;
 	}
+#ifdef __SWITCH__
+	if (k == K_YBUTTON)
+	{
+		M_SearchOSK (M_Sound_Key, soundmenu.search.text);
+		return;
+	}
+#endif
 
 	// Handle search functionality first
 	if (k == K_ESCAPE)
@@ -6826,6 +6938,13 @@ void M_Game_Key(int k)
 		}
 		return;
 	}
+#ifdef __SWITCH__
+	if (k == K_YBUTTON)
+	{
+		M_SearchOSK (M_Game_Key, gamemenu.search.text);
+		return;
+	}
+#endif
 
 	// Handle search functionality first
 	if (k == K_ESCAPE)
@@ -7486,6 +7605,13 @@ void M_HUD_Key(int k)
 		}
 		return;
 	}
+#ifdef __SWITCH__
+	if (k == K_YBUTTON)
+	{
+		M_SearchOSK (M_HUD_Key, hudmenu.search.text);
+		return;
+	}
+#endif
 
 	// Handle search functionality first
 	if (k == K_ESCAPE)
@@ -8353,6 +8479,13 @@ void M_Crosshair_Key(int k)
 		}
 		return;
 	}
+#ifdef __SWITCH__
+	if (k == K_YBUTTON)
+	{
+		M_SearchOSK (M_Crosshair_Key, crosshairmenu.search.text);
+		return;
+	}
+#endif
 
 	// Handle search functionality first
 	if (k == K_ESCAPE)
@@ -8737,6 +8870,13 @@ void M_Console_Key(int k)
 		}
 		return;
 	}
+#ifdef __SWITCH__
+	if (k == K_YBUTTON)
+	{
+		M_SearchOSK (M_Console_Key, consolemenu.search.text);
+		return;
+	}
+#endif
 
 	// Handle search functionality first
 	if (k == K_ESCAPE)
@@ -9315,6 +9455,13 @@ void M_Extras_Draw(void)
 
 void M_Extras_Key(int k)
 {
+#ifdef __SWITCH__
+	if (k == K_YBUTTON)
+	{
+		M_SearchOSK (M_Extras_Key, extrasmenu.search.text);
+		return;
+	}
+#endif
 	if (k == K_ESCAPE)
 	{
 		if (extrasmenu.search.len > 0)
@@ -9781,9 +9928,33 @@ qboolean M_ResetConfig_Match(int index, char initial)
 	return q_tolower(resetconfigmenu.items[config_idx].name[0]) == initial;
 }
 
+#ifdef __SWITCH__
+// M_SearchOSK clears with K_ESCAPE and types characters; this menu does both through M_ResetConfig_Char.
+void M_ResetConfig_Char(int key);
+static void M_ResetConfig_SearchKey (int key)
+{
+	if (key == K_ESCAPE)
+	{
+		resetconfigmenu.list.search.len = 0;
+		resetconfigmenu.list.search.text[0] = 0;
+		M_ResetConfig_Refilter ();
+	}
+	else
+		M_ResetConfig_Char (key);
+}
+#endif
+
 void M_ResetConfig_Key(int key)
 {
 	int x, y; // woods #mousemenu
+
+#ifdef __SWITCH__
+	if (key == K_YBUTTON)
+	{
+		M_SearchOSK (M_ResetConfig_SearchKey, resetconfigmenu.list.search.text);
+		return;
+	}
+#endif
 
 	if (resetconfigmenu.scrollbar_grab)
 	{
@@ -9950,6 +10121,15 @@ void M_Video_Draw (void)
 
 void M_Video_Key (int key)
 {
+#ifdef __SWITCH__
+	const char *text;
+
+	if (key == K_YBUTTON && (text = VID_MenuSearchText ()) != NULL)
+	{
+		M_SearchOSK (vid_menukeyfn, text);
+		return;
+	}
+#endif
 	(*vid_menukeyfn) (key);
 }
 
@@ -10452,6 +10632,15 @@ void M_LanConfig_Key (int key)
 			}
 		}
 	}
+#ifdef __SWITCH__
+	if (key == K_YBUTTON)
+	{
+		if (lanConfig_cursor == 0)
+			M_FieldOSK ("Port", lanConfig_portname, sizeof (lanConfig_portname), true);
+		else if (lanConfig_cursor == 5)
+			M_FieldOSK ("Address", lanConfig_joinname, sizeof (lanConfig_joinname), false);
+	}
+#endif
 
 	switch (key)
 	{
@@ -11351,14 +11540,25 @@ void M_Bookmarks_Edit_Key(int k)
 		if (bookmarks_edit_cursor < 2)
 			return;
 		S_LocalSound("misc/menu3.wav");
-		break;
-
-	case K_ENTER:
+		break;	case K_ENTER:
 	case K_KP_ENTER:
 	case K_ABUTTON:
 	case K_MOUSE1: // woods #mousemenu
+#ifdef __SWITCH__
+		if (bookmarks_edit_cursor == 0)
+		{
+			M_FieldOSK (M_Loc ("$menu_hostname_ip", "Hostname/IP"), temp_name, sizeof (temp_name), false);
+			return;
+		}
+		if (bookmarks_edit_cursor == 1)
+		{
+			M_FieldOSK (M_Loc ("$menu_bookmark_name", "Bookmark Name"), temp_alias, sizeof (temp_alias), false);
+			return;
+		}
+#else
 		if (bookmarks_edit_cursor == 0 || bookmarks_edit_cursor == 1)
 			return;
+#endif
 
 		// (Accept Changes)
 		if (!bookmarks_edit_new) // edit + save

@@ -1768,13 +1768,6 @@ void Key_EventWithKeycode (int key, qboolean down, int keycode)
 			ctrlpressed = false;
 	}
 
-// handle fullscreen toggle
-	if (down && (key == K_ENTER || key == K_KP_ENTER) && keydown[K_ALT])
-	{
-		VID_Toggle();
-		return;
-	}
-
 	if (down && (key == 'h') && keydown[K_CTRL]) // woods #shortcuts #history
 	{
 		Print_History();

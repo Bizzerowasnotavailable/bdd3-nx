@@ -26,33 +26,15 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "q_ctype.h"
 #include "cfgfile.h"
 #include "bgmusic.h"
-#include "resource.h"
 #include <SDL2/SDL.h>
-#include <SDL2/SDL_syswm.h>
 
 #define NX_DK_REPLACE_SDL_WINDOW
 #include "nx_dk.h"
 
-//ericw -- for putting the driver into multithreaded mode
-
-#define MAX_MODE_LIST	600 //johnfitz -- was 30
-#define MAX_BPPS_LIST	5
-#define MAX_RATES_LIST	20
 #define WARP_WIDTH		320
 #define WARP_HEIGHT		200
-#define MAXWIDTH		10000
-#define MAXHEIGHT		10000
-
-#define DEFAULT_SDL_FLAGS	SDL_OPENGL
 
 #define DEFAULT_REFRESHRATE	60
-
-typedef struct {
-	int			width;
-	int			height;
-	int			refreshrate;
-	int			bpp;
-} vmode_t;
 
 static const char *gl_vendor;
 static const char *gl_renderer;
@@ -66,19 +48,14 @@ qboolean gl_texture_s3tc, gl_texture_rgtc, gl_texture_bptc, gl_texture_etc2, gl_
 char	videosetg[50];	// woods #q_sysinfo (qrack)
 char	videoc[40];		// woods #q_sysinfo (qrack)
 
-static vmode_t	modelist[MAX_MODE_LIST];
-static int		nummodes;
-
 static qboolean	vid_initialized = false;
 
 static SDL_Cursor	*vid_cursor;
 static SDL_Window	*draw_context;
-static SDL_GLContext	gl_context;
 
 static qboolean	vid_locked = false; //johnfitz
 static qboolean	vid_changed = false;
 
-static void VID_Menu_Init (void); //johnfitz
 static void VID_Menu_f (void); //johnfitz
 static void VID_MenuDraw (void);
 static void VID_MenuKey (int key);
@@ -366,7 +343,7 @@ VID_GetVSync
 */
 static qboolean VID_GetVSync (void)
 {
-	return SDL_GL_GetSwapInterval() == 1;
+	return NXDK_GetSwapInterval () == 1;
 }
 
 /*
@@ -413,68 +390,19 @@ qboolean VID_IsMinimized (void)
 
 /*
 ================
-VID_SDL2_GetDisplayMode
+VID_UpdateSize
 
-Returns a pointer to a statically allocated SDL_DisplayMode structure
-if there is one with the requested params on the default display.
-Otherwise returns NULL.
-
-This is passed to SDL_SetWindowDisplayMode to specify a pixel format
-with the requested bpp. If we didn't care about bpp we could just pass NULL.
+The renderer picks the size: 1080p docked, 720p handheld
 ================
 */
-static SDL_DisplayMode *VID_SDL2_GetDisplayMode(int width, int height, int refreshrate, int bpp)
+static void VID_UpdateSize (void)
 {
-	static SDL_DisplayMode mode;
-	const int sdlmodes = SDL_GetNumDisplayModes(0);
-	int i;
+	vid.width = VID_GetCurrentWidth ();
+	vid.height = VID_GetCurrentHeight ();
+	SCR_Conwidth_f (NULL);
 
-	for (i = 0; i < sdlmodes; i++)
-	{
-		if (SDL_GetDisplayMode(0, i, &mode) != 0)
-			continue;
-
-		if (mode.w == width && mode.h == height
-			&& SDL_BITSPERPIXEL(mode.format) == bpp
-			&& mode.refresh_rate == refreshrate)
-		{
-			return &mode;
-		}
-	}
-	return NULL;
-}
-
-/*
-================
-VID_ValidMode
-================
-*/
-static qboolean VID_ValidMode (int width, int height, int refreshrate, int bpp, qboolean fullscreen)
-{
-// ignore width / height / bpp if vid_desktopfullscreen is enabled
-	if (fullscreen && vid_desktopfullscreen.value)
-		return true;
-
-	if (width < 320)
-		return false;
-
-	if (height < 200)
-		return false;
-
-	if (fullscreen && VID_SDL2_GetDisplayMode(width, height, refreshrate, bpp) == NULL)
-		bpp = 0;
-
-	switch (bpp)
-	{
-	case 16:
-	case 24:
-	case 32:
-		break;
-	default:
-		return false;
-	}
-
-	return true;
+	q_snprintf (videosetg, sizeof (videosetg), "%dx%dx%d %dHz (%d-bit z-buffer, %dx FSAA)", // woods #q_sysinfo (qrack)
+		vid.width, vid.height, VID_GetCurrentBPP (), VID_GetCurrentRefreshRate (), 24, NXDK_GetSamples ());
 }
 
 /*
@@ -482,95 +410,30 @@ static qboolean VID_ValidMode (int width, int height, int refreshrate, int bpp, 
 VID_SetMode
 ================
 */
-static qboolean VID_SetMode (int width, int height, int refreshrate, int bpp, qboolean fullscreen)
+static void VID_SetMode (void)
 {
-	int		temp;
-	Uint32	flags;
-	char		caption[50];
-	int		depthbits, stencilbits;
-	int		fsaa_obtained;
-	int		previous_display;
-
 	// so Con_Printfs don't mess us up by forcing vid and snd updates
-	temp = scr_disabled_for_loading;
+	int temp = scr_disabled_for_loading;
 	scr_disabled_for_loading = true;
 
 	CDAudio_Pause ();
 	BGM_Pause ();
 
-	/* z-buffer depth */
-	if (bpp == 16)
-	{
-		depthbits = 16;
-		stencilbits = 0;
-	}
-	else
-	{
-		depthbits = 24;
-		stencilbits = 8;
-	}
-	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, depthbits);
-	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, stencilbits);
-
-	/* fsaa */
-	SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, fsaa > 0 ? 1 : 0);
-	SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, fsaa);
-
-	q_snprintf(caption, sizeof(caption), ENGINE_NAME_AND_VER);
-
-	/* BDD3-NX: Mesa on Switch wants a GL 3.2 compatibility context. */
-	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
-	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
-
-	/* Create the window if needed, hidden */
+	NXDK_SetSamples (fsaa);
 	if (!draw_context)
 	{
-		flags = SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN;
-		draw_context = SDL_CreateWindow (caption, 0, 0, width, height, flags);
-		if (!draw_context)
-			Sys_Error ("Couldn't create window: %s", SDL_GetError());
-
-		previous_display = -1;
+		if (!NXDK_Init ())
+			Sys_Error ("Couldn't start deko3d");
+		draw_context = NX_DK_WINDOW;
+		if (!gladLoadGLLoader (NXDK_GetProcAddress))
+			Sys_Error ("Couldn't load GL function pointers");
 	}
-	else
-	{
-		previous_display = SDL_GetWindowDisplayIndex(draw_context);
-	}
-
-	/* Create GL context if needed */
-	if (!gl_context) {
-		gl_context = SDL_GL_CreateContext(draw_context);
-		if (!gl_context)
-			Sys_Error("Couldn't create GL context");
-		/* BDD3-NX: resolve the GL entry points through glad. */
-		if (!gladLoadGLLoader(SDL_GL_GetProcAddress))
-			Sys_Error("Couldn't load GL function pointers: %s", SDL_GetError());
-	}
-
+	NXDK_SetSwapInterval (vid_vsync.value ? 1 : 0);
 	gl_swap_control = true;
-	if (SDL_GL_SetSwapInterval ((vid_vsync.value) ? 1 : 0) == -1)
-		gl_swap_control = false;
-
-	vid.width = VID_GetCurrentWidth();
-	vid.height = VID_GetCurrentHeight();
-	vid.conwidth = vid.width & 0xFFFFFFF8;
-	vid.conheight = vid.conwidth * vid.height / vid.width;
+	gl_stencilbits = 8;
 	vid.numpages = 2;
-
-// read the obtained z-buffer depth
-	if (SDL_GL_GetAttribute(SDL_GL_DEPTH_SIZE, &depthbits) == -1)
-		depthbits = 0;
-
-// read obtained fsaa samples
-	if (SDL_GL_GetAttribute(SDL_GL_MULTISAMPLESAMPLES, &fsaa_obtained) == -1)
-		fsaa_obtained = 0;
-
-// read stencil bits
-	if (SDL_GL_GetAttribute(SDL_GL_STENCIL_SIZE, &gl_stencilbits) == -1)
-		gl_stencilbits = 0;
-
-	modestate = VID_GetFullscreen() ? MS_FULLSCREEN : MS_WINDOWED;
+	modestate = MS_FULLSCREEN;
+	VID_UpdateSize ();
 
 	CDAudio_Resume ();
 	BGM_Resume ();
@@ -580,33 +443,10 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, int bpp, qb
 	ClearAllStates ();
 
 	if (cls.state == ca_disconnected) // woods #supressvidmsgs
-		Con_SafePrintf ("Video mode %dx%dx%d %dHz %d ppi (%d-bit z-buffer, %dx FSAA) initialized\n",
-				VID_GetCurrentWidth(),
-				VID_GetCurrentHeight(),
-				VID_GetCurrentBPP(),
-				VID_GetCurrentRefreshRate(),
-				VID_GetCurrentDPI(), // woods add pixels per inch
-				depthbits,
-				fsaa_obtained);
-
-	char videoset[50]; // woods #q_sysinfo (qrack)
-
-	sprintf(videoset, "%dx%dx%d %dHz (%d-bit z-buffer, %dx FSAA)",  // woods #q_sysinfo (qrack)
-		VID_GetCurrentWidth(),
-		VID_GetCurrentHeight(),
-		VID_GetCurrentBPP(),
-		VID_GetCurrentRefreshRate(),
-		depthbits,
-		fsaa_obtained);
-
-	strcpy(videosetg, videoset); // woods #q_sysinfo (qrack)
-
-	vid.recalc_refdef = 1;
+		Con_SafePrintf ("Video mode %s initialized\n", videosetg);
 
 // no pending changes
 	vid_changed = false;
-
-	return true;
 }
 
 /*
@@ -626,27 +466,8 @@ VID_Restart -- johnfitz -- change video modes on the fly
 */
 static void VID_Restart (void)
 {
-	int width, height, refreshrate, bpp;
-	qboolean fullscreen;
-
 	if (vid_locked || !vid_changed)
 		return;
-
-	width = (int)vid_width.value;
-	height = (int)vid_height.value;
-	refreshrate = (int)vid_refreshrate.value;
-	bpp = (int)vid_bpp.value;
-	fullscreen = vid_fullscreen.value ? true : false;
-
-//
-// validate new mode
-//
-	if (!VID_ValidMode (width, height, refreshrate, bpp, fullscreen))
-	{
-		Con_Printf ("%dx%dx%d %dHz %s is not a valid mode\n",
-				width, height, bpp, refreshrate, fullscreen? "fullscreen" : "windowed");
-		return;
-	}
 
 // ericw -- OS X, SDL1: textures, VBO's invalid after mode change
 //          OS X, SDL2: still valid after mode change
@@ -663,10 +484,7 @@ static void VID_Restart (void)
 	GL_DeleteBModelVertexBuffer ();
 	GLMesh_DeleteVertexBuffers ();
 
-//
-// set new mode
-//
-	VID_SetMode (width, height, refreshrate, bpp, fullscreen);
+	VID_SetMode ();
 
 	GL_Init ();
 	TexMgr_ReloadImages ();
@@ -675,11 +493,6 @@ static void VID_Restart (void)
 	GL_SetupState ();
 	Fog_SetupState ();
 
-	//conwidth and conheight need to be recalculated
-	vid.conwidth = (scr_conwidth.value > 0) ? (int)scr_conwidth.value : (scr_conscale.value > 0) ? (int)(vid.width/scr_conscale.value) : vid.width;
-	vid.conwidth = CLAMP (320, vid.conwidth, vid.width);
-	vid.conwidth &= 0xFFFFFFF8;
-	vid.conheight = vid.conwidth * vid.height / vid.width;
 //
 // keep cvars in line with actual mode
 //
@@ -700,41 +513,6 @@ void VID_ChangedRestart_f (cvar_t* var)
 {
 	vid_changed = true;
 	VID_Restart();
-}
-
-/*
-================
-VID_Test -- johnfitz -- like vid_restart, but asks for confirmation after switching modes
-================
-*/
-static void VID_Test (void)
-{
-	int old_width, old_height, old_refreshrate, old_bpp, old_fullscreen;
-
-	if (vid_locked || !vid_changed)
-		return;
-//
-// now try the switch
-//
-	old_width = VID_GetCurrentWidth();
-	old_height = VID_GetCurrentHeight();
-	old_refreshrate = VID_GetCurrentRefreshRate();
-	old_bpp = VID_GetCurrentBPP();
-	old_fullscreen = VID_GetFullscreen() ? true : false;
-
-	VID_Restart ();
-
-	//pop up confirmation dialoge
-	if (!SCR_ModalMessage("Would you like to keep this\nvideo mode? (y/n)\n", 5.0f))
-	{
-		//revert cvars and mode
-		Cvar_SetValueQuick (&vid_width, old_width);
-		Cvar_SetValueQuick (&vid_height, old_height);
-		Cvar_SetValueQuick (&vid_refreshrate, old_refreshrate);
-		Cvar_SetValueQuick (&vid_bpp, old_bpp);
-		Cvar_SetQuick (&vid_fullscreen, old_fullscreen ? "1" : "0");
-		VID_Restart ();
-	}
 }
 
 /*
@@ -1250,7 +1028,13 @@ void GL_EndRendering (void)
 {
 	if (!scr_skipupdate)
 	{
-		SDL_GL_SwapWindow(draw_context);
+		NXDK_SwapBuffers ();
+		if (VID_GetCurrentWidth () != vid.width) // docked or undocked
+		{
+			VID_UpdateSize ();
+			VID_SyncCvars ();
+			Sbar_Changed ();
+		}
 	}
 }
 
@@ -1260,12 +1044,9 @@ void	VID_Shutdown (void)
 	if (vid_initialized)
 	{
 		VID_Gamma_Shutdown (); //johnfitz
-		SDL_GL_DeleteContext(gl_context);
-		gl_context = NULL;
-		SDL_DestroyWindow(draw_context);
+		NXDK_Shutdown ();
 		SDL_QuitSubSystem(SDL_INIT_VIDEO);
 		draw_context = NULL;
-		PL_VID_Shutdown();
 	}
 }
 
@@ -1317,46 +1098,15 @@ static void VID_DescribeCurrentMode_f (void)
 }
 
 /*
-=================
-VID_DescribeModes_f -- johnfitz -- changed formatting, and added refresh rates after each mode.
-=================
-*/
-static void VID_DescribeModes_f (void)
-{
-	int	i;
-	int	lastwidth, lastheight, lastbpp, count;
-
-	lastwidth = lastheight = lastbpp = count = 0;
-
-	for (i = 0; i < nummodes; i++)
-	{
-		if (lastwidth != modelist[i].width || lastheight != modelist[i].height || lastbpp != modelist[i].bpp)
-		{
-			if (count > 0)
-				Con_SafePrintf ("\n");
-			Con_SafePrintf ("   %4i x %4i x %i : %i", modelist[i].width, modelist[i].height, modelist[i].bpp, modelist[i].refreshrate);
-			lastwidth = modelist[i].width;
-			lastheight = modelist[i].height;
-			lastbpp = modelist[i].bpp;
-			count++;
-		}
-	}
-	Con_Printf ("\n%i modes\n", count);
-}
-
-/*
 ===================
-VID_FSAA_f -- ericw -- warn that vid_fsaa requires engine restart
+VID_FSAA_f -- there is no window to create again, so it changes at once
 ===================
 */
 static void VID_FSAA_f (cvar_t *var)
 {
-	if (vid_initialized) // BDD3-NX: no window to create again, so it changes at once
-		NXDK_SetSamples ((int) var->value);
-	return;
-	// don't print the warning if vid_fsaa is set during startup
+	fsaa = (int) var->value;
 	if (vid_initialized)
-		Con_Printf("%s %d requires engine restart to take effect\n", var->name, (int)var->value);
+		NXDK_SetSamples (fsaa);
 }
 
 //==========================================================================
@@ -1366,97 +1116,13 @@ static void VID_FSAA_f (cvar_t *var)
 //==========================================================================
 
 /*
-================
-VID_CompleteModeField -- woods #iwtabcomplete
-================
-*/
-static void VID_CompleteModeField (cvar_t* cvar, const char* partial, size_t ofs)
-{
-	int i;
-
-#define GET_FIELD_FOR_MODE(idx)		*(int*)((uintptr_t)&modelist[idx] + ofs)
-
-	for (i = 0; i < nummodes; i++)
-	{
-		char buf[64];
-		if (i > 0 && GET_FIELD_FOR_MODE(i) == GET_FIELD_FOR_MODE(i - 1))
-			continue;
-		q_snprintf(buf, sizeof(buf), "%d", GET_FIELD_FOR_MODE(i));
-		Con_AddToTabList(buf, partial, cvar->value == GET_FIELD_FOR_MODE(i) ? "current" : NULL, NULL); // #demolistsort add arg
-	}
-
-#undef GET_FIELD_FOR_MODE
-}
-
-/*
-================
-VID_Width_Completion_f -- woods #iwtabcomplete
-================
-*/
-static void VID_Width_Completion_f (cvar_t* cvar, const char* partial)
-{
-	VID_CompleteModeField (cvar, partial, offsetof(vmode_t, width));
-}
-
-/*
-================
-VID_Height_Completion_f -- woods #iwtabcomplete
-================
-*/
-static void VID_Height_Completion_f (cvar_t* cvar, const char* partial)
-{
-	VID_CompleteModeField (cvar, partial, offsetof(vmode_t, height));
-}
-
-/*
-================
-VID_Refresh_Completion_f -- woods #iwtabcomplete
-================
-*/
-static void VID_Refresh_Completion_f (cvar_t* cvar, const char* partial)
-{
-	VID_CompleteModeField (cvar, partial, offsetof(vmode_t, refreshrate));
-}
-
-/*
-=================
-VID_InitModelist
-=================
-*/
-static void VID_InitModelist (void)
-{
-	const int sdlmodes = SDL_GetNumDisplayModes(0);
-	int i;
-
-	nummodes = 0;
-	for (i = 0; i < sdlmodes; i++)
-	{
-		SDL_DisplayMode mode;
-
-		if (nummodes >= MAX_MODE_LIST)
-			break;
-		if (SDL_GetDisplayMode(0, i, &mode) == 0)
-		{
-			modelist[nummodes].width = mode.w;
-			modelist[nummodes].height = mode.h;
-			modelist[nummodes].bpp = SDL_BITSPERPIXEL(mode.format);
-			modelist[nummodes].refreshrate = mode.refresh_rate;
-			nummodes++;
-		}
-	}
-}
-
-/*
 ===================
 VID_Init
 ===================
 */
 void	VID_Init (void)
 {
-	static char vid_center[] = "SDL_VIDEO_CENTERED=center";
-	int		p, width, height, refreshrate, bpp;
-	int		display_width, display_height, display_refreshrate, display_bpp;
-	qboolean	fullscreen;
+	int		p;
 	cvar_t *v;
 	size_t i;
 	static const char	*read_vars[] = { "vid_fullscreen",
@@ -1497,33 +1163,12 @@ void	VID_Init (void)
 		}
 	}
 
-	Cvar_SetCompletion (&vid_width, VID_Width_Completion_f); // woods #iwtabcomplete
-	Cvar_SetCompletion (&vid_height, VID_Height_Completion_f); // woods #iwtabcomplete
-	Cvar_SetCompletion (&vid_refreshrate, VID_Refresh_Completion_f); // woods #iwtabcomplete
-
 	Cmd_AddCommand ("vid_unlock", VID_Unlock); //johnfitz
 	Cmd_AddCommand ("vid_restart", VID_Restart); //johnfitz
-	Cmd_AddCommand ("vid_test", VID_Test); //johnfitz
 	Cmd_AddCommand ("vid_describecurrentmode", VID_DescribeCurrentMode_f);
-	Cmd_AddCommand ("vid_describemodes", VID_DescribeModes_f);
-
-	putenv (vid_center);	/* SDL_putenv is problematic in versions <= 1.2.9 */
 
 	if (SDL_InitSubSystem(SDL_INIT_VIDEO) < 0)
 		Sys_Error("Couldn't init SDL video: %s", SDL_GetError());
-
-	{
-		SDL_DisplayMode mode;
-		if (SDL_GetDesktopDisplayMode(0, &mode) != 0)
-			Sys_Error("Could not get desktop display mode");
-
-		display_width = mode.w;
-		display_height = mode.h;
-		display_refreshrate = mode.refresh_rate;
-		display_bpp = SDL_BITSPERPIXEL(mode.format);
-	}
-
-	Cvar_SetValueQuick (&vid_bpp, (float)display_bpp);
 
 	if (CFG_OpenConfig("config.cfg") == 0)
 	{
@@ -1532,78 +1177,10 @@ void	VID_Init (void)
 	}
 	CFG_ReadCvarOverrides(read_vars, num_readvars);
 
-	VID_InitModelist();
-
-	width = (int)vid_width.value;
-	height = (int)vid_height.value;
-	refreshrate = (int)vid_refreshrate.value;
-	bpp = (int)vid_bpp.value;
-	fullscreen = (int)vid_fullscreen.value;
 	fsaa = (int)vid_fsaa.value;
-
-	if (COM_CheckParm("-current"))
-	{
-		width = display_width;
-		height = display_height;
-		refreshrate = display_refreshrate;
-		bpp = display_bpp;
-		fullscreen = true;
-	}
-	else
-	{
-		p = COM_CheckParm("-width");
-		if (p && p < com_argc-1)
-		{
-			width = Q_atoi(com_argv[p+1]);
-
-			if(!COM_CheckParm("-height"))
-				height = width * 3 / 4;
-		}
-
-		p = COM_CheckParm("-height");
-		if (p && p < com_argc-1)
-		{
-			height = Q_atoi(com_argv[p+1]);
-
-			if(!COM_CheckParm("-width"))
-				width = height * 4 / 3;
-		}
-
-		p = COM_CheckParm("-refreshrate");
-		if (p && p < com_argc-1)
-			refreshrate = Q_atoi(com_argv[p+1]);
-
-		p = COM_CheckParm("-bpp");
-		if (p && p < com_argc-1)
-			bpp = Q_atoi(com_argv[p+1]);
-
-		if (COM_CheckParm("-window") || COM_CheckParm("-w"))
-			fullscreen = false;
-		else if (COM_CheckParm("-fullscreen") || COM_CheckParm("-f"))
-			fullscreen = true;
-	}
-
 	p = COM_CheckParm ("-fsaa");
 	if (p && p < com_argc-1)
 		fsaa = atoi(com_argv[p+1]);
-
-	if (!VID_ValidMode(width, height, refreshrate, bpp, fullscreen))
-	{
-		width = (int)vid_width.value;
-		height = (int)vid_height.value;
-		refreshrate = (int)vid_refreshrate.value;
-		bpp = (int)vid_bpp.value;
-		fullscreen = (int)vid_fullscreen.value;
-	}
-
-	if (!VID_ValidMode(width, height, refreshrate, bpp, fullscreen))
-	{
-		width = 640;
-		height = 480;
-		refreshrate = display_refreshrate;
-		bpp = display_bpp;
-		fullscreen = false;
-	}
 
 	vid_initialized = true;
 
@@ -1612,10 +1189,7 @@ void	VID_Init (void)
 	vid.colormap = host_colormap;
 	vid.fullbright = 256 - LittleLong (*((int *)vid.colormap + 2048));
 
-	VID_SetMode (width, height, refreshrate, bpp, fullscreen);
-
-	// set window icon
-	PL_SetWindowIcon();
+	VID_SetMode ();
 
 	GL_Init ();
 	GL_SetupState ();
@@ -1629,66 +1203,10 @@ void	VID_Init (void)
 	vid_menumousefn = VID_MenuMouse; // woods #mousemenu
 
 	VID_Gamma_Init(); //johnfitz
-	VID_Menu_Init(); //johnfitz
 
 	//QuakeSpasm: current vid settings should override config file settings.
 	//so we have to lock the vid mode from now until after all config files are read.
 	vid_locked = true;
-}
-
-// new proc by S.A., called by alt-return key binding.
-void	VID_Toggle (void)
-{
-	// disabling the fast path completely because SDL_SetWindowFullscreen was changing
-	// the window size on SDL2/WinXP and we weren't set up to handle it. --ericw
-	//
-	// TODO: Clear out the dead code, reinstate the fast path using SDL_SetWindowFullscreen
-	// inside VID_SetMode, check window size to fix WinXP issue. This will
-	// keep all the mode changing code in one place.
-	static qboolean vid_toggle_works = false;
-	qboolean toggleWorked;
-	Uint32 flags = 0;
-
-	S_ClearBuffer ();
-
-	if (!vid_toggle_works)
-		goto vrestart;
-	else if (gl_vbo_able)
-	{
-		// disabling the fast path because with SDL 1.2 it invalidates VBOs (using them
-		// causes a crash, sugesting that the fullscreen toggle created a new GL context,
-		// although texture objects remain valid for some reason).
-		//
-		// SDL2 does promise window resizes / fullscreen changes preserve the GL context,
-		// so we could use the fast path with SDL2. --ericw
-		vid_toggle_works = false;
-		goto vrestart;
-	}
-
-	if (!VID_GetFullscreen()) {
-		flags = vid_desktopfullscreen.value ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_FULLSCREEN;
-	}
-
-	toggleWorked = SDL_SetWindowFullscreen(draw_context, flags) == 0;
-
-	if (toggleWorked)
-	{
-		Sbar_Changed ();	// Sbar seems to need refreshing
-
-		modestate = VID_GetFullscreen() ? MS_FULLSCREEN : MS_WINDOWED;
-
-		VID_SyncCvars();
-
-		IN_UpdateGrabs();
-	}
-	else
-	{
-		vid_toggle_works = false;
-		Con_DPrintf ("SDL_WM_ToggleFullScreen failed, attempting VID_Restart\n");
-	vrestart:
-		Cvar_SetQuick (&vid_fullscreen, VID_GetFullscreen() ? "0" : "1");
-		Cbuf_AddText ("vid_restart\n");
-	}
 }
 
 /*
@@ -1733,7 +1251,6 @@ enum {
 	VID_OPT_FULLSCREEN,
 	VID_OPT_VSYNC,
 	VID_OPT_FPSLIMIT,
-	VID_OPT_TEST,
 	VID_OPT_APPLY,
 	VIDEO_OPTIONS_ITEMS
 };
@@ -1748,266 +1265,6 @@ static struct
 } videomenu;
 
 static int	video_options_cursor = 0;
-
-typedef struct {
-	int width,height;
-} vid_menu_mode;
-
-//TODO: replace these fixed-length arrays with hunk_allocated buffers
-static vid_menu_mode vid_menu_modes[MAX_MODE_LIST];
-static int vid_menu_nummodes = 0;
-
-static int vid_menu_bpps[MAX_BPPS_LIST];
-static int vid_menu_numbpps = 0;
-
-static int vid_menu_rates[MAX_RATES_LIST];
-static int vid_menu_numrates=0;
-
-/*
-================
-VID_Menu_Init
-================
-*/
-static void VID_Menu_Init (void)
-{
-	int i, j, h, w;
-
-	for (i = 0; i < nummodes; i++)
-	{
-		w = modelist[i].width;
-		h = modelist[i].height;
-
-		for (j = 0; j < vid_menu_nummodes; j++)
-		{
-			if (vid_menu_modes[j].width == w &&
-				vid_menu_modes[j].height == h)
-				break;
-		}
-
-		if (j == vid_menu_nummodes)
-		{
-			vid_menu_modes[j].width = w;
-			vid_menu_modes[j].height = h;
-			vid_menu_nummodes++;
-		}
-	}
-}
-
-/*
-================
-VID_Menu_RebuildBppList
-
-regenerates bpp list based on current vid_width and vid_height
-================
-*/
-static void VID_Menu_RebuildBppList (void)
-{
-	int i, j, b;
-
-	vid_menu_numbpps = 0;
-
-	for (i = 0; i < nummodes; i++)
-	{
-		if (vid_menu_numbpps >= MAX_BPPS_LIST)
-			break;
-
-		//bpp list is limited to bpps available with current width/height
-		if (modelist[i].width != vid_width.value ||
-			modelist[i].height != vid_height.value)
-			continue;
-
-		b = modelist[i].bpp;
-
-		for (j = 0; j < vid_menu_numbpps; j++)
-		{
-			if (vid_menu_bpps[j] == b)
-				break;
-		}
-
-		if (j == vid_menu_numbpps)
-		{
-			vid_menu_bpps[j] = b;
-			vid_menu_numbpps++;
-		}
-	}
-
-	//if there are no valid fullscreen bpps for this width/height, just pick one
-	if (vid_menu_numbpps == 0)
-	{
-		Cvar_SetValueQuick (&vid_bpp, (float)modelist[0].bpp);
-		return;
-	}
-
-	//if vid_bpp is not in the new list, change vid_bpp
-	for (i = 0; i < vid_menu_numbpps; i++)
-		if (vid_menu_bpps[i] == (int)(vid_bpp.value))
-			break;
-
-	if (i == vid_menu_numbpps)
-		Cvar_SetValueQuick (&vid_bpp, (float)vid_menu_bpps[0]);
-}
-
-/*
-================
-VID_Menu_RebuildRateList
-
-regenerates rate list based on current vid_width, vid_height and vid_bpp
-================
-*/
-static void VID_Menu_RebuildRateList (void)
-{
-	int i, j, r;
-
-	vid_menu_numrates = 0;
-
-	for (i = 0; i < nummodes; i++)
-	{
-		//rate list is limited to rates available with current width/height/bpp
-		if (modelist[i].width != vid_width.value ||
-		    modelist[i].height != vid_height.value ||
-		    modelist[i].bpp != vid_bpp.value)
-			continue;
-
-		r = modelist[i].refreshrate;
-
-		for (j = 0; j < vid_menu_numrates; j++)
-		{
-			if (vid_menu_rates[j] == r)
-				break;
-		}
-
-		if (j == vid_menu_numrates)
-		{
-			vid_menu_rates[j] = r;
-			vid_menu_numrates++;
-		}
-	}
-
-	//if there are no valid fullscreen refreshrates for this width/height, just pick one
-	if (vid_menu_numrates == 0)
-	{
-		Cvar_SetValue ("vid_refreshrate",(float)modelist[0].refreshrate);
-		return;
-	}
-
-	//if vid_refreshrate is not in the new list, change vid_refreshrate
-	for (i = 0; i < vid_menu_numrates; i++)
-		if (vid_menu_rates[i] == (int)(vid_refreshrate.value))
-			break;
-
-	if (i == vid_menu_numrates)
-		Cvar_SetValue ("vid_refreshrate",(float)vid_menu_rates[0]);
-}
-
-/*
-================
-VID_Menu_ChooseNextMode
-
-chooses next resolution in order, then updates vid_width and
-vid_height cvars, then updates bpp and refreshrate lists
-================
-*/
-static void VID_Menu_ChooseNextMode (int dir)
-{
-	int i;
-
-	if (vid_menu_nummodes)
-	{
-		for (i = 0; i < vid_menu_nummodes; i++)
-		{
-			if (vid_menu_modes[i].width == vid_width.value &&
-				vid_menu_modes[i].height == vid_height.value)
-				break;
-		}
-
-		if (i == vid_menu_nummodes) //can't find it in list, so it must be a custom windowed res
-		{
-			i = 0;
-		}
-		else
-		{
-			i += dir;
-			if (i >= vid_menu_nummodes)
-				i = 0;
-			else if (i < 0)
-				i = vid_menu_nummodes-1;
-		}
-
-		Cvar_SetValueQuick (&vid_width, (float)vid_menu_modes[i].width);
-		Cvar_SetValueQuick (&vid_height, (float)vid_menu_modes[i].height);
-		VID_Menu_RebuildBppList ();
-		VID_Menu_RebuildRateList ();
-	}
-}
-
-/*
-================
-VID_Menu_ChooseNextBpp
-
-chooses next bpp in order, then updates vid_bpp cvar
-================
-*/
-static void VID_Menu_ChooseNextBpp (int dir)
-{
-	int i;
-
-	if (vid_menu_numbpps)
-	{
-		for (i = 0; i < vid_menu_numbpps; i++)
-		{
-			if (vid_menu_bpps[i] == vid_bpp.value)
-				break;
-		}
-
-		if (i == vid_menu_numbpps) //can't find it in list
-		{
-			i = 0;
-		}
-		else
-		{
-			i += dir;
-			if (i >= vid_menu_numbpps)
-				i = 0;
-			else if (i < 0)
-				i = vid_menu_numbpps-1;
-		}
-
-		Cvar_SetValueQuick (&vid_bpp, (float)vid_menu_bpps[i]);
-	}
-}
-
-/*
-================
-VID_Menu_ChooseNextRate
-
-chooses next refresh rate in order, then updates vid_refreshrate cvar
-================
-*/
-static void VID_Menu_ChooseNextRate (int dir)
-{
-	int i;
-
-	for (i = 0; i < vid_menu_numrates; i++)
-	{
-		if (vid_menu_rates[i] == vid_refreshrate.value)
-			break;
-	}
-
-	if (i == vid_menu_numrates) //can't find it in list
-	{
-		i = 0;
-	}
-	else
-	{
-		i += dir;
-		if (i >= vid_menu_numrates)
-			i = 0;
-		else if (i < 0)
-			i = vid_menu_numrates-1;
-	}
-
-	Cvar_SetValue ("vid_refreshrate",(float)vid_menu_rates[i]);
-}
 
 static int numberOfVideoItems = VIDEO_OPTIONS_ITEMS;
 
@@ -2027,61 +1284,11 @@ static const char* VID_Menu_GetItemText(int index)
 		return "Vertical Sync";
 	case VID_OPT_FPSLIMIT:
 		return "FPS Limit";
-	case VID_OPT_TEST:
-		return "Test Changes";
 	case VID_OPT_APPLY:
 		return "Apply Changes";
 	default:
 		return NULL;
 	}
-}
-
-typedef enum {
-	DISPLAYMODE_FULLSCREEN,
-	DISPLAYMODE_WINDOWED,
-	DISPLAYMODE_BORDERLESS
-} windowmode_t;
-
-static windowmode_t VID_Menu_CycleDisplayMode(qboolean cycle)
-{
-	windowmode_t current;
-
-	// Get current mode
-	if (vid_fullscreen.value)
-		current = DISPLAYMODE_FULLSCREEN;
-	else if (vid_borderless.value)
-		current = DISPLAYMODE_BORDERLESS;
-	else
-		current = DISPLAYMODE_WINDOWED;
-
-	if (cycle)
-	{
-		switch (current)
-		{
-		case DISPLAYMODE_FULLSCREEN:
-			// Fullscreen -> Windowed
-			Cvar_SetValueQuick(&vid_fullscreen, 0);
-			Cvar_SetValueQuick(&vid_borderless, 0);
-			current = DISPLAYMODE_WINDOWED;
-			break;
-
-		case DISPLAYMODE_WINDOWED:
-			// Windowed -> Borderless
-			Cvar_SetValueQuick(&vid_fullscreen, 0);
-			Cvar_SetValueQuick(&vid_borderless, 1);
-			current = DISPLAYMODE_BORDERLESS;
-			break;
-
-		case DISPLAYMODE_BORDERLESS:
-			// Borderless -> Fullscreen
-			Cvar_SetValueQuick(&vid_fullscreen, 1);
-			Cvar_SetValueQuick(&vid_borderless, 0);
-			current = DISPLAYMODE_FULLSCREEN;
-			break;
-		}
-	}
-
-	return current;
 }
 
 /*
@@ -2276,18 +1483,6 @@ static void VID_MenuKey (int key)
 		S_LocalSound ("misc/menu3.wav");
 		switch (video_options_cursor)
 		{
-		case VID_OPT_MODE:
-			VID_Menu_ChooseNextMode (1);
-			break;
-		case VID_OPT_BPP:
-			VID_Menu_ChooseNextBpp (1);
-			break;
-		case VID_OPT_REFRESHRATE:
-			VID_Menu_ChooseNextRate (1);
-			break;
-		case VID_OPT_FULLSCREEN:
-			VID_Menu_CycleDisplayMode(true);  // Use the single helper function
-			break;
 		case VID_OPT_VSYNC:
 			Cbuf_AddText ("toggle vid_vsync\n"); // kristian
 			break;
@@ -2301,18 +1496,6 @@ static void VID_MenuKey (int key)
 		S_LocalSound ("misc/menu3.wav");
 		switch (video_options_cursor)
 		{
-		case VID_OPT_MODE:
-			VID_Menu_ChooseNextMode (-1);
-			break;
-		case VID_OPT_BPP:
-			VID_Menu_ChooseNextBpp (-1);
-			break;
-		case VID_OPT_REFRESHRATE:
-			VID_Menu_ChooseNextRate (-1);
-			break;
-		case VID_OPT_FULLSCREEN:
-			VID_Menu_CycleDisplayMode(true);  // Use the single helper function
-			break;
 		case VID_OPT_VSYNC:
 			Cbuf_AddText ("toggle vid_vsync\n");
 			break;
@@ -2346,23 +1529,8 @@ static void VID_MenuKey (int key)
 		m_entersound = true;
 		switch (video_options_cursor)
 		{
-		case VID_OPT_MODE:
-			VID_Menu_ChooseNextMode (1);
-			break;
-		case VID_OPT_BPP:
-			VID_Menu_ChooseNextBpp (1);
-			break;
-		case VID_OPT_REFRESHRATE:
-			VID_Menu_ChooseNextRate (1);
-			break;
-		case VID_OPT_FULLSCREEN:
-			VID_Menu_CycleDisplayMode(true);  // Use the single helper function
-			break;
 		case VID_OPT_VSYNC:
 			Cbuf_AddText ("toggle vid_vsync\n");
-			break;
-		case VID_OPT_TEST:
-			Cbuf_AddText ("vid_test\n");
 			break;
 		case VID_OPT_APPLY:
 			Cbuf_AddText ("vid_restart\n");
@@ -2471,18 +1639,7 @@ static void VID_MenuDraw (void)
 
 		case VID_OPT_FULLSCREEN:
 			text = "      Display Mode";
-			switch (VID_Menu_CycleDisplayMode(false))
-			{
-			case DISPLAYMODE_FULLSCREEN:
-				value = "fullscreen";
-				break;
-			case DISPLAYMODE_WINDOWED:
-				value = "windowed";
-				break;
-			case DISPLAYMODE_BORDERLESS:
-				value = "borderless";
-				break;
-			}
+			value = "fullscreen";
 			break;
 
 		case VID_OPT_VSYNC:
@@ -2498,12 +1655,8 @@ static void VID_MenuDraw (void)
 			text = "         FPS Limit";
 			break;
 
-		case VID_OPT_TEST:
-			y += 8; //separate the test and apply items
-			text = "      Test Changes";
-			break;
-
 		case VID_OPT_APPLY:
+			y += 8;
 			text = "     Apply Changes";
 			break;
 		}
@@ -2612,10 +1765,16 @@ static void VID_Menu_f (void)
 
 	//set all the cvars to match the current mode when entering the menu
 	VID_SyncCvars ();
+}
 
-	//set up bpp and rate lists based on current cvars
-	VID_Menu_RebuildBppList ();
-	VID_Menu_RebuildRateList ();
+/*
+================
+VID_MenuSearchText -- what the on-screen keyboard edits; NULL on the row that takes digits
+================
+*/
+const char *VID_MenuSearchText (void)
+{
+	return video_options_cursor == VID_OPT_FPSLIMIT ? NULL : videomenu.search.text;
 }
 
 void VID_UpdateCursor(void)

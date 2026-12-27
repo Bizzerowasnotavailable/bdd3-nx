@@ -37,7 +37,7 @@ const ENGINE_SOURCES: &[&str] = &[
     "cfgfile.c", "host.c", "host_cmd.c", "mathlib.c", "mdfour.c",
     "pr_cmds.c", "pr_ext.c", "pr_edict.c", "pr_exec.c", "pmove.c", "pmovetst.c",
     "sv_main.c", "sv_move.c", "sv_phys.c", "sv_user.c", "world.c", "zone.c",
-    "strlcat.c", "strlcpy.c", "nx_stubs.c", "nx_log.c", "nx_dk.c",
+    "strlcat.c", "strlcpy.c", "nx_stubs.c", "nx_log.c", "nx_dk.c", "nx_osk.c",
 ];
 
 /// Shaders of the deko3d renderer: id, file in engine/shaders, uam stage, define.

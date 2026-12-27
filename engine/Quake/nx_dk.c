@@ -725,6 +725,51 @@ static void MS_Resolve (void)
 	msdirty = false;
 }
 
+/* The screen decides the size: 1080p on a TV, 720p on the console itself. */
+static void Display_Size (int *width, int *height)
+{
+	qboolean docked = appletGetOperationMode () == AppletOperationMode_Console;
+	*width = docked ? 1920 : 1280;
+	*height = docked ? 1080 : 720;
+}
+
+static void Create_Swapchain (void)
+{
+	DkImageLayoutMaker	maker;
+	DkImageLayout		color, depth;
+	DkImage const		*images[FB_COUNT];
+	DkSwapchainMaker	sc;
+	uint32_t			align, colorsize, depthoffset;
+	int					i;
+
+	dkImageLayoutMakerDefaults (&maker, dev);
+	maker.flags = DkImageFlags_UsageRender | DkImageFlags_UsagePresent | DkImageFlags_Usage2DEngine;
+	maker.format = DkImageFormat_RGBA8_Unorm;
+	maker.dimensions[0] = fbwidth;
+	maker.dimensions[1] = fbheight;
+	dkImageLayoutInitialize (&color, &maker);
+	maker.flags = DkImageFlags_UsageRender | DkImageFlags_HwCompression;
+	maker.format = DkImageFormat_Z24S8;
+	dkImageLayoutInitialize (&depth, &maker);
+
+	align = q_max (dkImageLayoutGetAlignment (&color), dkImageLayoutGetAlignment (&depth));
+	colorsize = ALIGN_UP ((uint32_t) dkImageLayoutGetSize (&color), align);
+	depthoffset = colorsize * FB_COUNT;
+	fbmem = Mem_CreateBlock (depthoffset + dkImageLayoutGetSize (&depth), DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image);
+	for (i = 0; i < FB_COUNT; i++)
+	{
+		dkImageInitialize (&fbimages[i], &color, fbmem, i * colorsize);
+		images[i] = &fbimages[i];
+	}
+	dkImageInitialize (&depthimage, &depth, fbmem, depthoffset);
+
+	dkSwapchainMakerDefaults (&sc, dev, nwindowGetDefault (), images, FB_COUNT);
+	swapchain = dkSwapchainCreate (&sc);
+	if (!swapchain)
+		Sys_Error ("deko3d: couldn't create a %dx%d swapchain", fbwidth, fbheight);
+	dkSwapchainSetSwapInterval (swapchain, swapinterval);
+}
+
 /* The GPU must be idle. */
 static void MS_Create (void)
 {
@@ -842,6 +887,8 @@ static void Frame_Begin (void)
 
 void NXDK_SwapBuffers (void)
 {
+	int width, height;
+
 	nx_lastcall = "swap";
 	Imm_Flush ();
 	MS_Resolve ();
@@ -851,6 +898,21 @@ void NXDK_SwapBuffers (void)
 	dkQueuePresentImage (queue, swapchain, fbslot);
 	frameindex = (frameindex + 1) % FRAME_COUNT;
 	stats.frames++;
+	Display_Size (&width, &height);
+	if (height != fbheight)
+	{
+		/* Docked or undocked. Between two frames no image is in use; gl_vidsdl.c sees the new size next. */
+		nx_lastcall = "resolution change";
+		dkQueueWaitIdle (queue);
+		dkSwapchainDestroy (swapchain);
+		dkMemBlockDestroy (fbmem);
+		fbwidth = width;
+		fbheight = height;
+		Create_Swapchain ();
+		NX_Log ("deko3d: now %dx%d", fbwidth, fbheight);
+		if (mswanted)
+			MS_Create ();
+	}
 	if (mswanted != mssamples)
 	{
 		nx_lastcall = "anti-aliasing change";
@@ -2108,44 +2170,7 @@ static void Debug_Callback (void *userdata, const char *context, DkResult result
 	NX_LogSync ();
 }
 
-static void Create_Swapchain (void)
-{
-	DkImageLayoutMaker	maker;
-	DkImageLayout		color, depth;
-	DkImage const		*images[FB_COUNT];
-	DkSwapchainMaker	sc;
-	uint32_t			align, colorsize, depthoffset;
-	int					i;
-
-	dkImageLayoutMakerDefaults (&maker, dev);
-	maker.flags = DkImageFlags_UsageRender | DkImageFlags_UsagePresent | DkImageFlags_Usage2DEngine;
-	maker.format = DkImageFormat_RGBA8_Unorm;
-	maker.dimensions[0] = fbwidth;
-	maker.dimensions[1] = fbheight;
-	dkImageLayoutInitialize (&color, &maker);
-	maker.flags = DkImageFlags_UsageRender | DkImageFlags_HwCompression;
-	maker.format = DkImageFormat_Z24S8;
-	dkImageLayoutInitialize (&depth, &maker);
-
-	align = q_max (dkImageLayoutGetAlignment (&color), dkImageLayoutGetAlignment (&depth));
-	colorsize = ALIGN_UP ((uint32_t) dkImageLayoutGetSize (&color), align);
-	depthoffset = colorsize * FB_COUNT;
-	fbmem = Mem_CreateBlock (depthoffset + dkImageLayoutGetSize (&depth), DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image);
-	for (i = 0; i < FB_COUNT; i++)
-	{
-		dkImageInitialize (&fbimages[i], &color, fbmem, i * colorsize);
-		images[i] = &fbimages[i];
-	}
-	dkImageInitialize (&depthimage, &depth, fbmem, depthoffset);
-
-	dkSwapchainMakerDefaults (&sc, dev, nwindowGetDefault (), images, FB_COUNT);
-	swapchain = dkSwapchainCreate (&sc);
-	if (!swapchain)
-		Sys_Error ("deko3d: couldn't create a %dx%d swapchain", fbwidth, fbheight);
-	dkSwapchainSetSwapInterval (swapchain, swapinterval);
-}
-
-int NXDK_Init (int width, int height)
+int NXDK_Init (void)
 {
 	static const byte	white[4] = { 255, 255, 255, 255 };
 	DkDeviceMaker		devmaker;
@@ -2153,9 +2178,8 @@ int NXDK_Init (int width, int height)
 	DkCmdBufMaker		cmdmaker;
 	int					i;
 
-	fbwidth = width;
-	fbheight = height;
-	NX_Log ("deko3d: starting, %dx%d", width, height);
+	Display_Size (&fbwidth, &fbheight);
+	NX_Log ("deko3d: starting, %dx%d", fbwidth, fbheight);
 	dkDeviceMakerDefaults (&devmaker);
 	devmaker.cbDebug = Debug_Callback;
 	devmaker.flags = DkDeviceFlags_DepthMinusOneToOne | DkDeviceFlags_OriginLowerLeft;	/* as in GL */
@@ -2194,8 +2218,8 @@ int NXDK_Init (int width, int height)
 	st.cullface = GL_BACK, st.frontface = GL_CCW, st.polymode = GL_FILL;
 	st.stencilfunc = GL_ALWAYS, st.stencilfail = st.stencilzfail = st.stencilpass = GL_KEEP;
 	st.stencilfuncmask = st.stencilmask = 0xff;
-	st.viewport[2] = st.scissor[2] = width;
-	st.viewport[3] = st.scissor[3] = height;
+	st.viewport[2] = st.scissor[2] = fbwidth;
+	st.viewport[3] = st.scissor[3] = fbheight;
 	st.linewidth = st.pointsize = 1;
 	for (i = 0; i < MAX_UNITS; i++)
 	{

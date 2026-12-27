@@ -29,6 +29,7 @@ void SCR_Init (void);
 void SCR_LoadPics (void);
 
 void SCR_UpdateScreen (void);
+void SCR_Conwidth_f (cvar_t *var); // recomputes vid.conwidth after a size change
 
 void SCR_UpdateZoom(void); // woods #zoom (ironwail)
 

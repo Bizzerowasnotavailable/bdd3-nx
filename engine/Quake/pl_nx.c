@@ -24,35 +24,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "quakedef.h"
 #include <SDL2/SDL.h>
 
-static const Uint8 bmp_bytes[] =
-{
-#include "qs_bmp.h"
-};
-
-void PL_SetWindowIcon (void)
-{
-	SDL_RWops	*rwop;
-	SDL_Surface	*icon;
-	Uint32		colorkey;
-
-	/* SDL_RWFromConstMem() requires SDL >= 1.2.7 */
-	rwop = SDL_RWFromConstMem(bmp_bytes, sizeof(bmp_bytes));
-	if (rwop == NULL)
-		return;
-	icon = SDL_LoadBMP_RW(rwop, 1);
-	if (icon == NULL)
-		return;
-	/* make pure magenta (#ff00ff) tranparent */
-	colorkey = SDL_MapRGB(icon->format, 255, 0, 255);
-	SDL_SetColorKey(icon, SDL_TRUE, colorkey);
-	SDL_SetWindowIcon((SDL_Window*) VID_GetWindow(), icon);
-	SDL_FreeSurface(icon);
-}
-
-void PL_VID_Shutdown (void)
-{
-}
-
 #define MAX_CLIPBOARDTXT	MAXCMDLINE	/* 256 */
 char *PL_GetClipboardData (void)
 {

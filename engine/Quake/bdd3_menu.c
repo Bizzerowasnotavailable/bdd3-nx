@@ -327,12 +327,27 @@ static void M_JsonMaps_Mousemove (jsonmaps_t *m, int cy)
 }
 
 // returns the chosen map, or NULL
+static const char *M_JsonMaps_Key (jsonmaps_t *m, int key);
+
+// M_SearchOSK types through the open list's key handler
+static void M_JsonMaps_TypeKey (int key)
+{
+	M_JsonMaps_Key (jsonmaps_active, key);
+}
+
 static const char *M_JsonMaps_Key (jsonmaps_t *m, int key)
 {
 	listsearch_t *search = &m->list.search;
 
 	jsonmaps_active = m;
 
+#ifdef __SWITCH__
+	if (key == K_YBUTTON)
+	{
+		M_SearchOSK (M_JsonMaps_TypeKey, search->text);
+		return NULL;
+	}
+#endif
 	if (key >= 32 && key < 127 && !keydown[K_CTRL])
 	{
 		if (search->len < search->maxlen)
