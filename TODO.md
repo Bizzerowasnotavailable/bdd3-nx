@@ -12,8 +12,14 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 - Since then: unused code and the Mesa GL build removed (NRO 8.4 MB -> 2.9 MB, commit
   `963d0e7`), 720p handheld / 1080p docked, and the Switch on-screen keyboard.
 - The 2.9 MB build with the GL pointer fix runs in Eden (user): campaign and horde maps,
-  anti-aliasing, and dock/undock changes (720p, 1080p) inside a map. Its menus, HUD and console
-  were too big in handheld mode; the UI scale fix is built and **not run yet** (JOURNEY log 30).
+  anti-aliasing, and dock/undock changes (720p, 1080p) inside a map.
+- The UI scale fix (commit `5394f00`) hangs in handheld mode: started in handheld, or after a
+  docked -> handheld switch in a map or in the difficulty menu. Docked maps run. One Eden log
+  shows a libnx userspace panic after the switch: `appletGetMessage` stopped with
+  `BadAppletReceiveMessage` (JOURNEY log 31). Not fixed yet.
+- Face buttons: SDL's Switch mapping names the buttons by position, so physical B acted as A and
+  physical X as Y. `in_sdl.c` now maps them back to the names on the pad (JOURNEY log 32).
+  Built; not run yet.
 - The on-screen keyboard has not been tried yet (no `osk:` lines in any log).
 - The user does the game testing. Work from the newest `sdmc:/switch/bdd3/logs/run-*.log`; do not
   assume a part works because it compiles.
@@ -22,6 +28,8 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 
 ## P0 - needs a run by the user
 
+- [ ] Handheld mode crash: no hang when the game starts in handheld or after a dock/undock
+  switch (see Current state and JOURNEY log 31).
 - [ ] Handheld UI size: in handheld mode the menus, HUD and console should keep the docked layout
   (only smaller). Docked must look the same as before.
 - [ ] On-screen keyboard: `Y` in search boxes (Options, Maps, Keys, Mouse, Graphics, Sound, Game,
@@ -35,7 +43,7 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 ## P1
 
 - [ ] Real Switch: speed docked and handheld, sleep, leaving with HOME.
-- [ ] Controller: button layout on hardware, gyro (Quakespasm-NX-Modern has it in `in_sdl.c`).
+- [ ] Controller: gyro (Quakespasm-NX-Modern has it in `in_sdl.c`); check A/B/X/Y on a real pad.
 - [ ] Look at one PC screenshot of Options to settle the arrow after "languages".
 - [ ] Decide whether to keep the PC game's horde difficulty bug (JOURNEY log 20). One line in
   `M_Horde_Key` (`skill 1`) would end it.

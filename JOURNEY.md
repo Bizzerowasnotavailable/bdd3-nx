@@ -166,8 +166,19 @@ the game's own files from `sdmc:/switch/bdd3/`, built only from code in this rep
     by `vid.height / 1080` (`UI_SCALE` in `vid.h`, `vid_uiscale` in `gl_vidsdl.c`) at every place
     that sizes or places UI. Handheld gets the docked layout; docked is unchanged, and the cvars
     and `config.cfg` keep their 1080p values. Built; not run yet.
+31. **Handheld hang** (user, Eden): the UI size build hangs in handheld mode: started in
+    handheld, or after a docked -> handheld switch in a map or in the difficulty menu. Docked
+    maps run. The Eden log of one run shows a libnx userspace panic: `appletGetMessage` stopped
+    with `BadAppletReceiveMessage`, so the `ReceiveMessage` call returned a result other than
+    "no message". The abort is in the applet loop, not a GL fault. Not fixed yet.
+32. **Face buttons swapped** (user): on Switch, physical B did A and physical X did Y. SDL's
+    Switch controller mapping (`SDL_gamecontrollerdb.h`: `a:b1,b:b0,x:b3,y:b2`) names the
+    buttons by position: SDL A is the bottom button (Switch B), SDL B the right one (Switch A),
+    SDL X/Y the top/left ones (Switch Y/X). `IN_KeyForControllerButton` in `in_sdl.c` now maps
+    them to the game's B/A/Y/X on Switch builds. Built; not run yet.
 
 ## Next
 
-- A run of the handheld UI size fix, and of the on-screen keyboard (no `osk:` lines in the logs
-  yet). Then a real Switch. See `TODO.md`.
+- Fix the handheld hang (JOURNEY log 31). Then a run of the face buttons, the handheld UI size
+  and the on-screen keyboard (no `osk:` lines in the logs yet). Then a real Switch. See
+  `TODO.md`.
