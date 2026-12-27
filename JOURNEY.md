@@ -72,11 +72,13 @@ the game's own files from `sdmc:/switch/bdd3/`, built only from code in this rep
    (see Findings). QC references `campaign` cvar; menus for campaign/horde/help/lore are
    engine-fork only.
 8. **Docs**: README, this log, GPL-2.0 LICENSE (copied from QSS-M). Local commit only.
+9. **Eden test passed**: user confirmed the NRO boots and runs in Eden with the game data in
+   `sdmc:/switch/bdd3/` (2026-12-27). Repo pushed to GitHub; open work moved to `TODO.md`.
 
 ## Next
 
-- **Test in Eden** (user): copy `sdmc/switch/bdd3-nx.nro` + game data to `sdmc/switch/bdd3/`,
-  report result and `error.log` if it fails.
+- See `TODO.md`. The list starts with the deko3d renderer backend, the BDD3 fork menus
+  (campaign/horde/help/lore JSON) and music codecs.
 - **deko3d renderer backend**: replace the Mesa GL raster path with deko3d (texture/model/
   world surface uploads, GLSL->DKSH shader port or fixed-function emulation for GL 1.1 style
   draws in `gl_draw.c`/`gl_rsurf.c`/`gl_rmain.c`/`gl_rmodel.c`/`gl_part*.c`).
@@ -85,4 +87,3 @@ the game's own files from `sdmc:/switch/bdd3/`, built only from code in this rep
 - **Audio**: package music codecs (Vorbis/MP3) and handle `MusicPak.pk3` (ZIP) if upstream
   QSS-M or the fork reads it; confirm `qssm.pak` loading.
 - **Input parity**: Switch button swap/gyro patches from Quakespasm-NX-Modern if needed.
-- **Push to GitHub** after the user confirms the port works.
