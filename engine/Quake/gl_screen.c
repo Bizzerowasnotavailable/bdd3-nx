@@ -4398,10 +4398,6 @@ void SCR_EndLoadingPlaque (void)
 const char	*scr_notifystring;
 qboolean	scr_drawdialog;
 
-#ifdef __SWITCH__
-static qboolean	scr_dialogbuttons; // BDD3-NX: the dialog is a question, name the buttons
-#endif
-
 void SCR_DrawNotifyString (void) // woods add ^m support
 {
 	const char	*start;
@@ -4435,13 +4431,6 @@ void SCR_DrawNotifyString (void) // woods add ^m support
 			if (*start)
 				start++;
 		}
-#ifdef __SWITCH__
-		if (scr_dialogbuttons) // the game's texts only name the y and n keys
-		{
-			static const char hint[] = "A = y   B = n";
-			Draw_String ((320 - (int)(sizeof (hint) - 1) * 8) / 2, y + 8, hint);
-		}
-#endif
 		return;
 	}
 
@@ -4549,13 +4538,13 @@ int SCR_ModalMessage (const char *text, float timeout) //johnfitz -- timeout
 	if (cls.state == ca_dedicated)
 		return true;
 
+#ifdef __SWITCH__
+	text = BDD3_DialogText (text, !timeout); // BDD3-NX: the game's texts only name the y and n keys
+#endif
 	scr_notifystring = text;
 
 // draw a fresh screen
 	scr_drawdialog = true;
-#ifdef __SWITCH__
-	scr_dialogbuttons = !timeout;
-#endif
 	SCR_UpdateScreen ();
 	scr_drawdialog = false;
 
@@ -4573,6 +4562,12 @@ int SCR_ModalMessage (const char *text, float timeout) //johnfitz -- timeout
 	{
 		Sys_SendKeyEvents ();
 		Key_GetGrabbedInput (&lastkey, &lastchar);
+#ifdef __SWITCH__
+		// BDD3-NX: keep presenting. The single frame above was not seen on screen.
+		scr_drawdialog = true;
+		SCR_UpdateScreen ();
+		scr_drawdialog = false;
+#endif
 		Sys_Sleep (16);
 		if (timeout) time2 = Sys_DoubleTime (); //johnfitz -- zero timeout means wait forever.
 	} while (lastchar != 'y' && lastchar != 'Y' &&

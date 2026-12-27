@@ -125,8 +125,21 @@ the game's own files from `sdmc:/switch/bdd3/`, built only from code in this rep
 21. **Speed numbers were wrong**: the log counted every pass of the main loop ("800000 fps"), not
     drawn frames. Fixed. The loop also spun without a pause, because the game's config sets
     `sys_throttle 0`; it now sleeps 0.1 ms when no frame is due. Built, not run yet.
+22. **Question not visible** (user, Eden, same day): `A` answers it, but it is not on the screen. The
+    engine presents exactly one frame with the question and then waits without presenting again.
+    That frame uses the same drawing as every menu frame, so the likely cause is that the last
+    frame is not shown until another follows. Not proven. The port now redraws while it waits.
+23. **Buttons in texts**: the game's hint names F2, F3, F6 and F9, and nothing on the controller was
+    bound to them. Free buttons now are, and the texts name whatever button is bound. Done in
+    memory when a text is looked up; the game files stay as they are.
+24. **Confirmed by the user** (Eden): music, saving and loading, game over. The log shows the
+    questions being answered and quicksave and quickload being used.
+25. **Anti-aliasing**, the last missing part of the deko3d renderer. `vid_fsaa` draws into a
+    multisampled image that is resolved wherever the engine shows, copies or reads the screen.
+    Follows devkitPro's own multisampling example; the resolve call's checks in the deko3d debug
+    library were read and are met. Off by default, as in the game's config. Not run yet.
 
 ## Next
 
-- The unconfirmed parts (music, saves, game over, horde back to campaign) and a real Switch. See
+- Anti-aliasing, horde back to campaign, and a real Switch. See
   `TODO.md`.

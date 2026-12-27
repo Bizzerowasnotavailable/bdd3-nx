@@ -10,6 +10,8 @@ void *NXDK_GetProcAddress (const char *name);
 void  NXDK_SwapBuffers (void);
 void  NXDK_SetSwapInterval (int interval);
 int   NXDK_GetSwapInterval (void);
+void  NXDK_SetSamples (int samples);		/* anti-aliasing: 0, 2, 4 or 8 */
+int   NXDK_GetSamples (void);
 void  NXDK_GetSize (int *width, int *height);
 void  NXDK_Stats (char *out, size_t size);
 
@@ -27,7 +29,15 @@ static inline SDL_Window *NXDK_CreateWindow (int width, int height)
 
 static inline int NXDK_GetAttribute (int attr, int *value)
 {
-	*value = attr == SDL_GL_DEPTH_SIZE ? 24 : attr == SDL_GL_STENCIL_SIZE ? 8 : 0;
+	*value = attr == SDL_GL_DEPTH_SIZE ? 24 : attr == SDL_GL_STENCIL_SIZE ? 8
+		: attr == SDL_GL_MULTISAMPLESAMPLES ? NXDK_GetSamples () : 0;
+	return 0;
+}
+
+static inline int NXDK_SetAttribute (int attr, int value)
+{
+	if (attr == SDL_GL_MULTISAMPLESAMPLES)
+		NXDK_SetSamples (value);
 	return 0;
 }
 
@@ -43,7 +53,7 @@ static inline int NXDK_GetAttribute (int attr, int *value)
 #define SDL_SetWindowGammaRamp(win, r, g, b)	((void)(win), -1)
 #define SDL_GetWindowGammaRamp(win, r, g, b)	((void)(win), -1)
 #define SDL_SetWindowBrightness(win, b)		((void)(win), (void)(b), -1)
-#define SDL_GL_SetAttribute(attr, value)	((void)(value))
+#define SDL_GL_SetAttribute(attr, value)	NXDK_SetAttribute (attr, value)
 #define SDL_GL_GetAttribute(attr, value)	NXDK_GetAttribute (attr, value)
 #define SDL_GL_CreateContext(win)			((SDL_GLContext)(win))
 #define SDL_GL_DeleteContext(ctx)			((void)(ctx))

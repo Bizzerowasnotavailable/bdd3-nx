@@ -17,15 +17,11 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 
 ## P0 - needs a run by the user
 
-- [ ] New game from inside a game: the question should now name the buttons (`A = y   B = n`) and
-  the log should say `dialog closed: yes`.
-- [ ] Music in a map; sound effects.
-- [ ] A campaign map after horde (switches back to `id1`). Load/save are blocked in horde.
-- [ ] Save, load, quicksave, dying and restarting. The game-over menu only shows with
-  `sv_autoload 1`.
+- [ ] Anti-aliasing (Options, graphics menu): 2x, 4x, 8x and back to off, in a map. The log says
+  `deko3d: anti-aliasing 4x`.
+- [ ] A campaign map after horde (switches back to `id1`).
 - [ ] Compare a map with the PC game: textures, lightmaps, water (alpha 0.5), sky, fog, models,
   particles, gamma, fov 110.
-- [ ] Intro demo behind the menu (`startdemos mydemo`).
 
 ## P1
 
@@ -40,6 +36,8 @@ Read `JOURNEY.md` for the history and `docs/REVERSE-ENGINEERING.md` for what the
 
 ## Done
 
+- [x] Music, saving, loading and the game-over menu, confirmed by the user in Eden.
+- [x] Anti-aliasing in the deko3d renderer (written, see P0).
 - [x] Campaign and horde maps run in Eden with deko3d.
 - [x] deko3d renderer written (`nx_dk.c`, `engine/shaders/`).
 - [x] Fork features: glyph text, campaign, horde, lore, help, languages, controller and game-over

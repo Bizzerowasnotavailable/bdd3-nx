@@ -1643,6 +1643,11 @@ VID_FSAA_f -- ericw -- warn that vid_fsaa requires engine restart
 */
 static void VID_FSAA_f (cvar_t *var)
 {
+#ifdef NX_DEKO3D
+	if (vid_initialized) // BDD3-NX: no window to create again, so it changes at once
+		NXDK_SetSamples ((int) var->value);
+	return;
+#endif
 	// don't print the warning if vid_fsaa is set during startup
 	if (vid_initialized)
 		Con_Printf("%s %d requires engine restart to take effect\n", var->name, (int)var->value);

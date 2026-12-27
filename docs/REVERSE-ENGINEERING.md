@@ -125,7 +125,8 @@ Worked out from the script for waves 1 to 7, not watched on PC)
 waits without a time limit for `y`, `n`, Escape, or a controller's `A` or `B`. "New
 game" asks this way when a game is running (0xae920). The game's texts name only
 the `y` and `n` keys, so with a controller it looks frozen. The port waits the same
-way but adds a line that names the buttons. (Basis: code, data)
+way, but puts `A` and `B` in the text (or adds a line with them) and keeps drawing
+the question while it waits. (Basis: code, data)
 
 ## Language
 
@@ -160,9 +161,9 @@ they are and implements the GL calls they make on top of deko3d.
 | Vertex and index buffers | GPU memory pools; replaced buffers are freed when the GPU is done with them |
 | Lightmaps `E5BGR9` | Same format |
 | Bottom-left origin, depth -1..1 | deko3d device flags, so no shader changes |
+| Anti-aliasing (`vid_fsaa`), needs a restart | Multisampled image, resolved before the screen is shown, copied or read. 2x, 4x, 8x; changes at once |
 
-Not done: anti-aliasing (`vid_fsaa` is ignored) and compressed `.dds` textures (the
-game has none). `glShadeModel` has no effect, because the faces the engine draws
+Not done: compressed `.dds` textures (the game has none). `glShadeModel` has no effect, because the faces the engine draws
 flat have one colour already.
 
 One shader is written differently: the PC model shader leaves `main()` early for
@@ -183,7 +184,9 @@ Things that differ from the PC game on purpose:
 | Achievements and stats | Sent to Steam | Written to the log |
 | Steam LAN, relay play, Workshop, launcher window | Present | Not possible on Switch |
 | Mods entry | Opens a small menu with Workshop first | Opens the mods list directly |
-| Yes/no questions | Text names only `y` and `n` | Adds `A = y   B = n` |
+| Yes/no questions | Text names only `y` and `n` | Names `A` and `B` |
+| Save menu, load menu, quicksave, quickload | F2, F3, F6, F9; no controller button | Also left stick click, right stick click, `X`, `Y`, if those are free |
+| Save hint (`qc_tutorial`) | Names the F keys | Names the buttons bound to the same commands |
 | Main loop between frames | Spins (`sys_throttle 0`) | Sleeps 0.1 ms at a time |
 | Glyph images | All 20 loaded at start (about 45 MB) | Loaded when first needed |
 | Horde row when Levels is hidden | Row and action do not match | Fixed |
@@ -206,7 +209,7 @@ Oddities that are the PC game's own, so the port keeps them (Basis: code, data):
   have, so the console prints "No spawn function".
 - Horde takes its difficulty from the last campaign game, see [Horde mode](#horde-mode).
 - The controller's `X` is bound to `use`. The engine only has `+use`, so `X` does
-  nothing.
+  nothing on PC. The port uses it for quicksave.
 
 ## What was run
 
@@ -217,8 +220,10 @@ Oddities that are the PC game's own, so the port keeps them (Basis: code, data):
 | deko3d renderer, menus | Ran in Eden |
 | Campaign map (`start`) and horde map (`horda_favela`, up to the wave 3 boss) with deko3d | Ran in Eden, played by a person, no renderer errors in the logs |
 | Horde started from the main menu and from inside a campaign game | Ran in Eden |
-| The button line in questions, the main loop sleep | Builds. **Not run yet** |
+| Questions name `A` and `B` and are redrawn while they wait | Run in Eden and answered |
+| Save and load buttons and their hint text | Quicksave and quickload work in Eden. The text was checked in all 16 languages with a test program |
 | Per-run log | Works in Eden |
 | Crash report | The tool that reads crash addresses was tested on a made-up log. **Not run yet** |
-| Music, saves, game over, switching back from horde to the campaign | Written, **nobody has confirmed them yet** |
+| Music, saving, loading, game over | Work in Eden, confirmed by a person |
+| Switching back from horde to the campaign, anti-aliasing | Written, **nobody has confirmed them yet** |
 | Real Switch hardware | **Not run yet** |

@@ -425,3 +425,128 @@ void BDD3_SelectLanguage (int index)
 		Con_Printf ("Couldn't save the language to settings.txt\n");
 	free (keep);
 }
+
+#ifdef __SWITCH__
+/*
+==============================================================================
+
+CONTROLLER BUTTONS (port only)
+
+The PC game saves and loads with F2, F3, F6 and F9 and binds no controller button to
+them, and its texts name those keys. Here buttons without a job get them, and the
+texts name the buttons. The files of the game are not changed.
+
+==============================================================================
+*/
+
+static const struct { int fkey, button; } savebuttons[] =
+{
+	{K_F2, K_LTHUMB},	// save menu
+	{K_F3, K_RTHUMB},	// load menu
+	{K_F6, K_XBUTTON},	// quicksave
+	{K_F9, K_YBUTTON},	// quickload; the one button that is not next to A (jump)
+};
+
+static const struct { int key; const char *name; } buttonnames[] =
+{
+	{K_ABUTTON, "A"}, {K_BBUTTON, "B"}, {K_XBUTTON, "X"}, {K_YBUTTON, "Y"},
+	{K_LSHOULDER, "L"}, {K_RSHOULDER, "R"}, {K_LTRIGGER, "ZL"}, {K_RTRIGGER, "ZR"},
+	{K_LTHUMB, "L3"}, {K_RTHUMB, "R3"},
+};
+
+// the button that does the same as a key, or NULL
+static const char *BDD3_ButtonForKey (int key)
+{
+	const char	*bind = keybindings[0][key];
+	size_t		i;
+
+	if (!bind || !*bind)
+		return NULL;
+	for (i = 0; i < countof (buttonnames); i++)
+	{
+		const char *other = keybindings[0][buttonnames[i].key];
+		if (other && !strcmp (other, bind))
+			return buttonnames[i].name;
+	}
+	return NULL;
+}
+
+void BDD3_BindButtons_f (void)
+{
+	size_t i;
+
+	for (i = 0; i < countof (savebuttons); i++)
+	{
+		const char *bind = keybindings[0][savebuttons[i].fkey];
+		const char *old = keybindings[0][savebuttons[i].button];
+
+		if (!bind || !*bind || BDD3_ButtonForKey (savebuttons[i].fkey))
+			continue;
+		if (old && *old && strcmp (old, "use")) // "use" is the game's own dead binding for X
+			continue;
+		Key_SetBinding (savebuttons[i].button, bind, 0);
+	}
+}
+
+const char *BDD3_ButtonText (const char *text)
+{
+	static char	out[1024];
+	size_t		n = 0;
+
+	while (*text && n < sizeof (out) - 8)
+	{
+		if (text[0] == 'F' && strchr ("2369", text[1]) && text[1] && !q_isdigit (text[2]))
+		{
+			const char *name = BDD3_ButtonForKey (K_F1 + text[1] - '1');
+			if (name)
+			{
+				while (*name)
+					out[n++] = *name++;
+				text += 2;
+				continue;
+			}
+		}
+		out[n++] = *text++;
+	}
+	out[n] = 0;
+	return out;
+}
+
+const char *BDD3_DialogText (const char *text, qboolean ask)
+{
+	static char	out[1024];
+	size_t		n = 0;
+	qboolean	yes = false, no = false;
+	char		prev = 0;
+
+	while (*text && n < sizeof (out) - 8)
+	{
+		if (!strncmp (text, "(y/n)", 5))
+		{
+			memcpy (out + n, "(A/B)", 5);
+			n += 5;
+			text += 5;
+			yes = no = true;
+			continue;
+		}
+		out[n] = *text;
+		// "y=yes/n=no"; French has "o=oui", Italian "s=si", Russian once "n:"
+		if (!q_isalpha (prev))
+		{
+			if (strchr ("yos", text[0]) && text[1] == '=')
+				out[n] = 'A', yes = true;
+			else if (text[0] == 'n' && (text[1] == '=' || text[1] == ':'))
+				out[n] = 'B', no = true;
+		}
+		prev = *text++;
+		n++;
+	}
+	out[n] = 0;
+	if (ask && !(yes && no))
+	{
+		const char *y = LOC_GetRawString ("$menu_yes"), *x = LOC_GetRawString ("$menu_no");
+		q_strlcat (out, va ("\n\nA = %s   B = %s", y ? y : "yes", x ? x : "no"), sizeof (out));
+	}
+	return out;
+}
+#endif

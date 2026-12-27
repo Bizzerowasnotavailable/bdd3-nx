@@ -262,6 +262,12 @@ static DkSwapchain	swapchain;
 static DkMemBlock	fbmem;
 static DkImage		fbimages[FB_COUNT], depthimage;
 static int			fbslot, fbwidth, fbheight;
+
+/* Anti-aliasing (vid_fsaa). With it, everything is drawn into msimage, and fbimages gets a resolved copy. */
+static DkMemBlock	msmem;
+static DkImage		msimage, msdepthimage;
+static int			mssamples, mswanted;	/* 0, 2, 4 or 8 */
+static qboolean		msdirty;				/* drawn to since the last resolve */
 static int			swapinterval = 1;
 
 static DkMemBlock	codemem, uniformmem, descmem;
@@ -683,12 +689,74 @@ Frame control
 ===============================================================================
 */
 
+static DkMsMode MS_Mode (void)
+{
+	return mssamples == 8 ? DkMsMode_8x : mssamples == 4 ? DkMsMode_4x : mssamples == 2 ? DkMsMode_2x : DkMsMode_1x;
+}
+
 static void Set_Target (void)
 {
-	DkImageView	color, depth;
-	dkImageViewDefaults (&color, &fbimages[fbslot]);
-	dkImageViewDefaults (&depth, &depthimage);
+	DkImageView			color, depth;
+	DkMultisampleState	ms;
+
+	dkImageViewDefaults (&color, mssamples ? &msimage : &fbimages[fbslot]);
+	dkImageViewDefaults (&depth, mssamples ? &msdepthimage : &depthimage);
 	dkCmdBufBindRenderTarget (cmd, &color, &depth);
+	dkMultisampleStateDefaults (&ms);
+	if (mssamples)
+	{
+		ms.mode = MS_Mode ();
+		dkMultisampleStateSetLocations (&ms, NULL, 0);	/* the standard pattern for this mode */
+	}
+	dkCmdBufBindMultisampleState (cmd, &ms);
+}
+
+/* Brings fbimages up to date; needed before anything reads or shows it. */
+static void MS_Resolve (void)
+{
+	DkImageView	src, dst;
+
+	if (!mssamples || !msdirty)
+		return;
+	dkImageViewDefaults (&src, &msimage);
+	dkImageViewDefaults (&dst, &fbimages[fbslot]);
+	dkCmdBufBarrier (cmd, DkBarrier_Full, 0);
+	dkCmdBufResolveImage (cmd, &src, &dst);
+	msdirty = false;
+}
+
+/* The GPU must be idle. */
+static void MS_Create (void)
+{
+	DkImageLayoutMaker	maker;
+	DkImageLayout		color, depth;
+	uint32_t			depthoffset;
+
+	if (msmem)
+		dkMemBlockDestroy (msmem);
+	msmem = NULL;
+	mssamples = mswanted;
+	msdirty = false;
+	dirty |= D_TARGET;
+	NX_Log ("deko3d: anti-aliasing %dx", mssamples);
+	if (!mssamples)
+		return;
+
+	dkImageLayoutMakerDefaults (&maker, dev);
+	maker.type = DkImageType_2DMS;
+	maker.msMode = MS_Mode ();
+	maker.dimensions[0] = fbwidth;
+	maker.dimensions[1] = fbheight;
+	maker.flags = DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine | DkImageFlags_HwCompression;
+	maker.format = DkImageFormat_RGBA8_Unorm;
+	dkImageLayoutInitialize (&color, &maker);
+	maker.flags = DkImageFlags_UsageRender | DkImageFlags_HwCompression;
+	maker.format = DkImageFormat_Z24S8;
+	dkImageLayoutInitialize (&depth, &maker);
+	depthoffset = ALIGN_UP ((uint32_t) dkImageLayoutGetSize (&color), dkImageLayoutGetAlignment (&depth));
+	msmem = Mem_CreateBlock (depthoffset + dkImageLayoutGetSize (&depth), DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image);
+	dkImageInitialize (&msimage, &color, msmem, 0);
+	dkImageInitialize (&msdepthimage, &depth, msmem, depthoffset);
 }
 
 /* Starts recording into the current frame's memory; the GPU must be done with it. */
@@ -768,18 +836,27 @@ static void Frame_Begin (void)
 	fr->submitted = false;
 	Frame_Collect (fr);
 	fbslot = dkQueueAcquireImage (queue, swapchain);
+	msdirty = true;		/* another image, so it needs its own copy */
 	Frame_StartRecording ();
 }
 
 void NXDK_SwapBuffers (void)
 {
 	nx_lastcall = "swap";
+	Imm_Flush ();
+	MS_Resolve ();
 	Frame_Submit ();
 	dkQueueSignalFence (queue, &fr->fence, false);
 	fr->submitted = true;
 	dkQueuePresentImage (queue, swapchain, fbslot);
 	frameindex = (frameindex + 1) % FRAME_COUNT;
 	stats.frames++;
+	if (mswanted != mssamples)
+	{
+		nx_lastcall = "anti-aliasing change";
+		dkQueueWaitIdle (queue);
+		MS_Create ();
+	}
 	Frame_Begin ();
 	nx_lastcall = "none since swap";
 }
@@ -904,6 +981,7 @@ static void Apply_State (qboolean hascolor)
 	int			i;
 	unsigned	units;
 
+	msdirty = true;
 	if (dirty & D_TARGET)
 		Set_Target ();
 	if (dirty & D_VIEWPORT)
@@ -1359,6 +1437,7 @@ static void nx_glClear (GLbitfield mask)
 
 	nx_lastcall = "glClear";
 	Imm_Flush ();
+	msdirty = true;
 	if (dirty & D_TARGET)
 		Set_Target ();
 	if (dirty & D_SCISSOR)
@@ -1591,6 +1670,7 @@ static void nx_glCopyTexSubImage2D (GLenum target, GLint level, GLint dx, GLint 
 	h = q_min (h, q_min (fbheight - y, t->height - dy));
 	if (!t->valid || x < 0 || y < 0 || w <= 0 || h <= 0)
 		return;
+	MS_Resolve ();
 	dkImageViewDefaults (&src, &fbimages[fbslot]);
 	dkImageViewDefaults (&dst, &t->image);
 	dst.mipLevelOffset = level;
@@ -1707,6 +1787,8 @@ static void nx_glReadPixels (GLint x, GLint y, GLsizei w, GLsizei h, GLenum form
 	nx_lastcall = "glReadPixels";
 	if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > fbwidth || y + h > fbheight)
 		return;
+	Imm_Flush ();
+	MS_Resolve ();
 	Read_Image (&fbimages[fbslot], x, y, w, h, format, false, out);
 }
 static void nx_glGetTexImage (GLenum target, GLint level, GLenum format, GLenum type, void *out)
@@ -2128,6 +2210,8 @@ int NXDK_Init (int width, int height)
 	nx_glLoadIdentity ();
 
 	Create_Swapchain ();
+	if (mswanted)
+		MS_Create ();
 	Frame_Begin ();
 
 	Tex_Reset (&textures[0]);
@@ -2159,6 +2243,13 @@ void NXDK_SetSwapInterval (int interval)
 		dkSwapchainSetSwapInterval (swapchain, interval);
 }
 int NXDK_GetSwapInterval (void) { return swapinterval; }
+
+/* Takes effect with the next frame. The hardware has 2, 4 and 8 samples; the menu also offers 6 and 16. */
+void NXDK_SetSamples (int samples)
+{
+	mswanted = samples >= 8 ? 8 : samples >= 4 ? 4 : samples >= 2 ? 2 : 0;
+}
+int NXDK_GetSamples (void) { return mswanted; }
 
 void NXDK_GetSize (int *width, int *height)
 {

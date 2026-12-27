@@ -5221,12 +5221,17 @@ static void M_Graphics_AdjustSliders(int dir)
 
 		case GRAPHICS_ANTIALIASING:
 		{
+#ifdef NX_DEKO3D
+			static const int aa_values[] = { 0, 2, 4, 8 }; // BDD3-NX: what the hardware has
+#else
 			static const int aa_values[] = { 0, 2, 4, 6, 8, 16 };
+#endif
+			const int last = (int) countof (aa_values) - 1;
 			int current = vid_fsaa.value;
 			int current_index = 0;
 
 			// Find current index
-			for (int i = 0; i < 6; i++) {
+			for (int i = 0; i <= last; i++) {
 				if (aa_values[i] == current) {
 					current_index = i;
 					break;
@@ -5235,8 +5240,8 @@ static void M_Graphics_AdjustSliders(int dir)
 
 			// Adjust index
 			current_index += dir;
-			if (current_index < 0) current_index = 5;
-			if (current_index > 5) current_index = 0;
+			if (current_index < 0) current_index = last;
+			if (current_index > last) current_index = 0;
 
 			Cvar_SetValue("vid_fsaa", aa_values[current_index]);
 		}

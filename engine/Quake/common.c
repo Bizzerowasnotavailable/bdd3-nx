@@ -23,6 +23,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // common.c -- misc functions used in client and server
 
 #include "quakedef.h"
+#include "bdd3_text.h"
 #include "q_ctype.h"
 #include <errno.h>
 #include <sys/stat.h>
@@ -3691,6 +3692,9 @@ static void COM_Game_f (void)
 		VID_Lock ();
 		Cbuf_AddText ("exec quake.rc\n");
 		Cbuf_AddText ("vid_unlock\n");
+#ifdef __SWITCH__
+		Cbuf_AddText ("bdd3_buttons\n");
+#endif
 	}
 	else //Diplay the current gamedir
 		Con_Printf("\"game\" is \"%s\"\n", COM_GetGameNames(true));
@@ -5388,7 +5392,13 @@ const char* LOC_GetRawString (const char *key)
 
 		entry = &localization.entries[idx - 1];
 		if (!Q_strcmp(entry->key, key))
+		{
+#ifdef __SWITCH__
+			if (!strcmp (key, "qc_tutorial")) // BDD3-NX: names F2, F3, F6 and F9
+				return BDD3_ButtonText (entry->value);
+#endif
 			return entry->value;
+		}
 
 		++pos;
 		if (pos == localization.numindices)

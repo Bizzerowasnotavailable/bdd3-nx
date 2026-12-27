@@ -1700,6 +1700,9 @@ void Host_Init (void)
 		M_Init(); // woods move this up for tab complete system #iwtabcomplete
 	}
 
+#ifdef __SWITCH__
+	Cmd_AddCommand ("bdd3_buttons", BDD3_BindButtons_f);
+#endif
 	BDD3_InitLanguage (); // BDD3: replaces LOC_Init, which only knows English
 
 	Hunk_AllocName (0, "-HOST_HUNKLEVEL-");
@@ -1727,6 +1730,9 @@ void Host_Init (void)
 	// johnfitz -- in case the vid mode was locked during vid_init, we can unlock it now.
 		// note: two leading newlines because the command buffer swallows one of them.
 		Cbuf_AddText ("\n\nvid_unlock\n");
+#ifdef __SWITCH__
+		Cbuf_AddText ("bdd3_buttons\n"); // BDD3-NX: after the configs
+#endif
 		Cbuf_AddText("namebk\n"); // woods #smartafk lets run a backup name check for AFK leftovers (crash/force quit)
 		Cbuf_AddText("startup\n"); // woods #onload
 	}
