@@ -1,0 +1,7 @@
+[package]
+name = "xtask"
+version = "0.1.0"
+edition = "2021"
+description = "Cross-platform build and data tools for BDD3-NX (Nintendo Switch port)"
+
+[dependencies]

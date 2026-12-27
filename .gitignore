@@ -1,0 +1,34 @@
+# Game data and original game files — NEVER commit these.
+og game/
+data/
+sdmc/
+*.pak
+*.pk3
+*.bsp
+*.lit
+*.dem
+*.sav
+*.lmp
+*.mdl
+*.spr
+*.wav
+*.ogg
+*.mp3
+*.exe
+*.dll
+id1/
+mg1/
+
+# Build output
+target/
+dist/
+build/
+*.o
+*.d
+*.elf
+*.nro
+*.nso
+*.nsp
+*.pfs0
+*.nacp
+*.map
