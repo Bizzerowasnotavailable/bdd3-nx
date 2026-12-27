@@ -80,29 +80,6 @@ byte pic_nul_data[8][8] =
 	{  0,  0,  0,  0,252,252,252,252},
 };
 
-byte pic_stipple_data[8][8] =
-{
-	{255,  0,  0,  0,255,  0,  0,  0},
-	{  0,  0,255,  0,  0,  0,255,  0},
-	{255,  0,  0,  0,255,  0,  0,  0},
-	{  0,  0,255,  0,  0,  0,255,  0},
-	{255,  0,  0,  0,255,  0,  0,  0},
-	{  0,  0,255,  0,  0,  0,255,  0},
-	{255,  0,  0,  0,255,  0,  0,  0},
-	{  0,  0,255,  0,  0,  0,255,  0},
-};
-
-byte pic_crosshair_data[8][8] =
-{
-	{255,255,255,255,255,255,255,255},
-	{255,255,255,  8,  9,255,255,255},
-	{255,255,255,  6,  8,  2,255,255},
-	{255,  6,  8,  8,  6,  8,  8,255},
-	{255,255,  2,  8,  8,  2,  2,  2},
-	{255,255,255,  7,  8,  2,255,255},
-	{255,255,255,255,  2,  2,255,255},
-	{255,255,255,255,255,255,255,255},
-};
 //johnfitz
 
 typedef struct
@@ -307,19 +284,6 @@ qpic_t *Draw_PicFromWad2 (const char *name, unsigned int texflags)
 qpic_t *Draw_PicFromWad (const char *name)
 {
 	return Draw_PicFromWad2(name, TEXPREF_ALPHA | TEXPREF_PAD | TEXPREF_NOPICMIP);
-}
-
-qpic_t	*Draw_GetCachedPic (const char *path)
-{
-	cachepic_t	*pic;
-	int			i;
-
-	for (pic=menu_cachepics, i=0 ; i<menu_numcachepics ; pic++, i++)
-	{
-		if (!strcmp (path, pic->name))
-			return &pic->pic;
-	}
-	return NULL;
 }
 
 /*

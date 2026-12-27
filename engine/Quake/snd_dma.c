@@ -99,11 +99,7 @@ cvar_t		snd_mixspeed = {"snd_mixspeed", "44100", CVAR_ARCHIVE};
 
 cvar_t		snd_waterfx = {"snd_waterfx", "1", CVAR_ARCHIVE}; // woods #waterfx (ironwail)
 
-#if defined(_WIN32)
-#define SND_FILTERQUALITY_DEFAULT "5"
-#else
 #define SND_FILTERQUALITY_DEFAULT "1"
-#endif
 
 cvar_t		snd_filterquality = {"snd_filterquality", SND_FILTERQUALITY_DEFAULT,
 								 CVAR_NONE};
@@ -1081,32 +1077,6 @@ static void S_Update_ (void)
 	SNDDMA_Submit ();
 }
 
-void S_BlockSound (void)
-{
-/* FIXME: do we really need the blocking at the
- * driver level?
- */
-	if (sound_started && snd_blocked == 0)	/* ++snd_blocked == 1 */
-	{
-		snd_blocked  = 1;
-		S_ClearBuffer ();
-		if (shm)
-			SNDDMA_BlockSound();
-	}
-}
-
-void S_UnblockSound (void)
-{
-	if (!sound_started || !snd_blocked)
-		return;
-	if (snd_blocked == 1)			/* --snd_blocked == 0 */
-	{
-		snd_blocked  = 0;
-		SNDDMA_UnblockSound();
-		S_ClearBuffer ();
-	}
-}
-
 /*
 ===============================================================================
 
@@ -1220,19 +1190,3 @@ void S_LocalSound (const char *name)
 	}
 	S_StartSound (cl.viewentity, -1, sfx, vec3_origin, 1, 1);
 }
-
-
-void S_ClearPrecache (void)
-{
-}
-
-
-void S_BeginPrecaching (void)
-{
-}
-
-
-void S_EndPrecaching (void)
-{
-}
-

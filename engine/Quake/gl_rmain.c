@@ -24,7 +24,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "quakedef.h"
 #include "glquake.h"
 
-vec3_t		modelorg, r_entorigin;
+vec3_t		modelorg;
 
 static entity_t r_worldentity;	//so we can make sure currententity is valid
 entity_t	*currententity;
@@ -121,11 +121,7 @@ cvar_t	r_nolerp_list = {"r_nolerp_list", "progs/flame.mdl,progs/flame2.mdl,progs
 cvar_t	r_noshadow_list = {"r_noshadow_list", "progs/flame2.mdl,progs/flame.mdl,progs/bolt1.mdl,progs/bolt2.mdl,progs/bolt3.mdl,progs/laser.mdl", CVAR_ARCHIVE};
 cvar_t	r_nooutline_list = {"r_nooutline_list", "progs/bolt1.mdl,progs/bolt2.mdl,progs/bolt3.mdl,progs/bit.mdl, progs/star.mdl", CVAR_ARCHIVE}; // woods #routline
 cvar_t	r_outline = {"r_outline", "0", CVAR_ARCHIVE}; // woods #routline
-#ifdef MACBOOK_ARM_HACK // woods #collinear
-cvar_t	r_remove_collinear_vertices = {"r_remove_collinear_vertices", "0", CVAR_ARCHIVE};
-#endif
 
-extern cvar_t	r_vfog;
 //johnfitz
 
 cvar_t	gl_zfix = {"gl_zfix", "0", CVAR_ARCHIVE}; // QuakeSpasm z-fighting fix
@@ -521,7 +517,6 @@ void R_SetupGL (void)
 				r_refdef.vrect.height / scale);
 	//johnfitz
 
-	#if 1	//Spike: these should be equivelent. gpus tend not to use doubles in favour of speed, so no loss there.
 	{
 		mat4_t mat;
 		Matrix4_ProjectionMatrix(r_fovx, r_fovy, NEARCLIP, gl_farclip.value, false, frustum_skew, 0, mat);
@@ -532,23 +527,6 @@ void R_SetupGL (void)
 		glMatrixMode(GL_MODELVIEW);
 		glLoadMatrixf(mat);
     }
-	#else
-	glMatrixMode(GL_PROJECTION);
-	glLoadIdentity ();
-	GL_SetFrustum (r_fovx, r_fovy); //johnfitz -- use r_fov* vars
-
-//	glCullFace(GL_BACK); //johnfitz -- glquake used CCW with backwards culling -- let's do it right
-
-	glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity ();
-
-    glRotatef (-90,  1, 0, 0);	    // put Z going up
-    glRotatef (90,  0, 0, 1);	    // put Z going up
-    glRotatef (-r_refdef.viewangles[2],  1, 0, 0);
-    glRotatef (-r_refdef.viewangles[0],  0, 1, 0);
-    glRotatef (-r_refdef.viewangles[1],  0, 0, 1);
-    glTranslatef (-r_refdef.vieworg[0],  -r_refdef.vieworg[1],  -r_refdef.vieworg[2]);
-    #endif
 
 	//
 	// set drawing parms
@@ -837,44 +815,6 @@ void R_EmitWireBox (vec3_t mins, vec3_t maxs, uint32_t color) // woods #iwshowbb
 	glVertex3f (mins[0], mins[1], mins[2]);
 	glVertex3f (mins[0], mins[1], maxs[2]);
 	glEnd ();
-}
-
-void R_EmitFullSphere (vec3_t origin, float radius, uint32_t color, int segments) // woods #locext
-{
-	float r = ((color >> 24) & 0xFF) / 255.0f;
-	float g = ((color >> 16) & 0xFF) / 255.0f;
-	float b = ((color >> 8) & 0xFF) / 255.0f;
-	float a = (color & 0xFF) / 255.0f;
-
-	glPushMatrix();
-	glTranslatef(origin[0], origin[1], origin[2]);
-
-	glColor4f(r, g, b, a);
-
-	for (int i = 0; i < segments; i++)
-	{
-		float lat0 = M_PI * (-0.5 + (float)(i) / segments);
-		float z0 = sin(lat0);
-		float zr0 = cos(lat0);
-
-		float lat1 = M_PI * (-0.5 + (float)(i + 1) / segments);
-		float z1 = sin(lat1);
-		float zr1 = cos(lat1);
-
-		glBegin(GL_TRIANGLE_STRIP);
-		for (int j = 0; j <= segments; j++)
-		{
-			float lng = 2 * M_PI * (float)(j) / segments;
-			float x = cos(lng);
-			float y = sin(lng);
-
-			glVertex3f(x * zr0 * radius, y * zr0 * radius, z0 * radius);
-			glVertex3f(x * zr1 * radius, y * zr1 * radius, z1 * radius);
-		}
-		glEnd();
-	}
-
-	glPopMatrix();
 }
 
 void R_EmitPin (vec3_t origin, float radius, uint32_t color, int segments) // woods #locext

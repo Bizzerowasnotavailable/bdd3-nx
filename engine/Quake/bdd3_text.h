@@ -41,11 +41,9 @@ int BDD3_CurrentLanguage (void);
 void BDD3_InitLanguage (void);			// called instead of loading loc_english.txt
 void BDD3_SelectLanguage (int index);	// load strings + font, and save the choice
 
-#ifdef __SWITCH__
 /* controller buttons in place of the keyboard keys the game's texts name */
 void BDD3_BindButtons_f (void);							// console command, after quake.rc
 const char *BDD3_ButtonText (const char *text);			// F2, F3, F6, F9 -> the buttons bound to the same thing
 const char *BDD3_DialogText (const char *text, qboolean ask);	// y/n -> A/B
-#endif
 
 #endif

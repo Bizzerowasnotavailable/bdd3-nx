@@ -14,9 +14,7 @@ backtrace as offsets into the ELF (`xtask symbolize <log>` names them).
 
 #include "quakedef.h"
 #include "nx_log.h"
-#ifdef NX_DEKO3D
 #include "nx_dk.h"
-#endif
 #include <switch.h>
 #include <dirent.h>
 #include <fcntl.h>
@@ -217,9 +215,7 @@ void NX_LogFrame (void)
 	{
 		char			gpu[160] = "";
 		struct mallinfo	mi = mallinfo ();
-#ifdef NX_DEKO3D
 		NXDK_Stats (gpu, sizeof (gpu));
-#endif
 		NX_Log ("perf: %.1f fps, worst %.0f ms, %d of %d frames over 40 ms, map \"%s\", heap %u MB%s",
 			frames / elapsed, worst * 1000, slow, frames, cl.mapname, (unsigned)(mi.uordblks >> 20), gpu);
 		worst = elapsed = 0;

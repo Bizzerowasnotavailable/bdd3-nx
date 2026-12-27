@@ -1539,13 +1539,8 @@ int PR_SetEngineString (const char *s)
 
 	if (!s)
 		return 0;
-#if 0	/* can't: sv.model_precache & sv.sound_precache points to pr_strings */
-	if (s >= qcvm->strings && s <= qcvm->strings + qcvm->stringssize)
-		Host_Error("PR_SetEngineString: \"%s\" in pr_strings area\n", s);
-#else
 	if (s >= qcvm->strings && s <= qcvm->strings + qcvm->stringssize - 2)
 		return (int)(s - qcvm->strings);
-#endif
 	for (i = 0; i < qcvm->numknownstrings; i++)
 	{
 		if (qcvm->knownstrings[i] == s)

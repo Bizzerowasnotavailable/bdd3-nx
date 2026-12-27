@@ -507,12 +507,10 @@ void Sky_NewMap (void)
 		else if (!strcmp("skyfog", key))
 			skyfog = atof(value);
 
-#if 1 /* also accept non-standard keys */
 		else if (!strcmp("skyname", key)) //half-life
 			Sky_LoadSkyBox(value);
 		else if (!strcmp("qlsky", key)) //quake lives
 			Sky_LoadSkyBox(value);
-#endif
 	}
 }
 
@@ -1018,12 +1016,10 @@ void Sky_DrawSkyBox (void)
 
 		GL_Bind (skybox_textures[skytexorder[i]]);
 
-#if 1 /* FIXME: this is to avoid tjunctions until i can do it the right way */
 		skymins[0][i] = -1;
 		skymins[1][i] = -1;
 		skymaxs[0][i] = 1;
 		skymaxs[1][i] = 1;
-#endif
 		glBegin (GL_QUADS);
 		Sky_EmitSkyBoxVertex (skymins[0][i], skymins[1][i], i);
 		Sky_EmitSkyBoxVertex (skymins[0][i], skymaxs[1][i], i);
@@ -1351,7 +1347,6 @@ void Sky_DrawSky (void)
 		glColor3fv (Fog_GetColor());
 	else
 		glColor3fv (skyflatcolor);
-#ifndef SDL_THREADS_DISABLED
 	if (((skybox_name[0] || externalskyloaded) && (r_fastsky.value == 2) && RSceneCache_DrawSkySurfDepth()) ||
 		(skybox_name[0] && !r_fastsky.value && RSceneCache_DrawSkySurfDepth())) // woods -- #fastsky2
 	{	//we have no surfaces to process... fill all sides. its probably still faster.
@@ -1362,7 +1357,6 @@ void Sky_DrawSky (void)
 		}
 	}
 	else
-#endif
 		Sky_ProcessTextureChains ();
 	Sky_ProcessEntities ();
 	glColor3f (1, 1, 1);

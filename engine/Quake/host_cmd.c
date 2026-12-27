@@ -23,9 +23,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "quakedef.h"
 #include "bdd3_menu.h"
-#ifdef __SWITCH__
 #include "nx_log.h"
-#endif
 #include "q_stdinc.h" // woods for #iplog
 #include "arch_def.h" // woods for #iplog
 #include "net_sys.h" // woods for #iplog
@@ -34,9 +32,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <sys/stat.h> // woods #demolistsort
 #include "bgmusic.h" // woods #musiclist
 #include "json.h" // woods #mapdescriptions
-#ifndef _WIN32
 #include <dirent.h>
-#endif
 
 extern cvar_t	pausable;
 extern cvar_t	nomonsters; // woods #nomonsters (ironwail)
@@ -55,7 +51,6 @@ extern qboolean ctrlpressed; // woods #saymodifier
 extern qboolean Valid_IP(const char* ip_str); // woods #icmp
 extern qboolean Valid_Domain(const char* domain_str); // woods #icmp
 
-void CL_ManualDownload_f (const char* filename); // woods #manualdownload
 
 /*
 ==================
@@ -180,13 +175,8 @@ void ExtraMaps_Add (const char *name)
 
 void ExtraMaps_Init (void)
 {
-#ifdef _WIN32
-	WIN32_FIND_DATA	fdat;
-	HANDLE		fhnd;
-#else
 	DIR		*dir_p;
 	struct dirent	*dir_t;
-#endif
 	char		filestring[MAX_OSPATH];
 	char		mapname[32];
 	//char		ignorepakdir[32]; // woods, no lets search in paks
@@ -202,18 +192,6 @@ void ExtraMaps_Init (void)
 	{
 		if (!search->pack) //directory
 		{
-#ifdef _WIN32
-			q_snprintf (filestring, sizeof(filestring), "%s/maps/*.bsp", search->filename);
-			fhnd = FindFirstFile(filestring, &fdat);
-			if (fhnd == INVALID_HANDLE_VALUE)
-				continue;
-			do
-			{
-				COM_StripExtension(fdat.cFileName, mapname, sizeof(mapname));
-				ExtraMaps_Add (mapname);
-			} while (FindNextFile(fhnd, &fdat));
-			FindClose(fhnd);
-#else
 			q_snprintf (filestring, sizeof(filestring), "%s/maps/", search->filename);
 			dir_p = opendir(filestring);
 			if (dir_p == NULL)
@@ -226,7 +204,6 @@ void ExtraMaps_Init (void)
 				ExtraMaps_Add (mapname);
 			}
 			closedir(dir_p);
-#endif
 		}
 		else //pakfile
 		{
@@ -621,36 +598,6 @@ void FolderList_Rebuild (void)
 	FolderList_Init ();
 }
 
-#ifdef _WIN32
-void FolderList_Init(void)
-{
-	WIN32_FIND_DATA	fdat;
-	HANDLE		fhnd;
-	DWORD		attribs;
-	char		dir_string[MAX_OSPATH], mod_string[MAX_OSPATH];
-
-	q_snprintf(dir_string, sizeof(dir_string), "%s/*", com_gamedir);
-	fhnd = FindFirstFile(dir_string, &fdat);
-	if (fhnd == INVALID_HANDLE_VALUE)
-		return;
-
-	do
-	{
-		if (!strcmp(fdat.cFileName, ".") || !strcmp(fdat.cFileName, ".."))
-			continue;
-		q_snprintf(mod_string, sizeof(mod_string), "%s/%s", com_gamedir, fdat.cFileName);
-		attribs = GetFileAttributes(mod_string);
-		if (attribs != INVALID_FILE_ATTRIBUTES && (attribs & FILE_ATTRIBUTE_DIRECTORY)) {
-			/* don't bother testing for pak files / progs.dat */
-			FolderList_Add(fdat.cFileName);
-		}
-	} while (FindNextFile(fhnd, &fdat));
-
-	FolderList_Add ("id1");
-
-	FindClose(fhnd);
-}
-#else
 void FolderList_Init(void)
 {
 	DIR* dir_p, * mod_dir_p;
@@ -681,7 +628,6 @@ void FolderList_Init(void)
 
 	closedir(dir_p);
 }
-#endif
 
 //==============================================================================
 //johnfitz -- modlist management
@@ -694,34 +640,6 @@ static void Modlist_Add (const char *name)
 	FileList_Add(name, NULL, &modlist); // woods #demolistsort add arg
 }
 
-#ifdef _WIN32
-void Modlist_Init (void)
-{
-	WIN32_FIND_DATA	fdat;
-	HANDLE		fhnd;
-	DWORD		attribs;
-	char		dir_string[MAX_OSPATH], mod_string[MAX_OSPATH];
-
-	q_snprintf (dir_string, sizeof(dir_string), "%s/*", com_basedir);
-	fhnd = FindFirstFile(dir_string, &fdat);
-	if (fhnd == INVALID_HANDLE_VALUE)
-		return;
-
-	do
-	{
-		if (!strcmp(fdat.cFileName, ".") || !strcmp(fdat.cFileName, ".."))
-			continue;
-		q_snprintf (mod_string, sizeof(mod_string), "%s/%s", com_basedir, fdat.cFileName);
-		attribs = GetFileAttributes (mod_string);
-		if (attribs != INVALID_FILE_ATTRIBUTES && (attribs & FILE_ATTRIBUTE_DIRECTORY)) {
-			/* don't bother testing for pak files / progs.dat */
-			Modlist_Add(fdat.cFileName);
-		}
-	} while (FindNextFile(fhnd, &fdat));
-
-	FindClose(fhnd);
-}
-#else
 void Modlist_Init (void)
 {
 	DIR		*dir_p, *mod_dir_p;
@@ -750,7 +668,6 @@ void Modlist_Init (void)
 
 	closedir(dir_p);
 }
-#endif
 
 //==============================================================================
 // woods -- server list management #serverlist
@@ -807,17 +724,6 @@ void ServerList_Init(void)
 
 filelist_item_t* bookmarkslist;
 
-static void BookmarksList_Clear(void)
-{
-	FileList_Clear(&bookmarkslist);
-}
-
-void BoomarksList_Rebuild(void)
-{
-	BookmarksList_Clear();
-	BookmarksList_Init();
-}
-
 void BookmarksList_Init(void)
 {
 	char	name[MAX_OSPATH];
@@ -872,13 +778,8 @@ void ExecList_Rebuild(void)
 // TODO: Factor out to a general-purpose file searching function
 void ExecList_Init(void)
 {
-#ifdef _WIN32
-	WIN32_FIND_DATA	fdat;
-	HANDLE		fhnd;
-#else
 	DIR* dir_p;
 	struct dirent* dir_t;
-#endif
 	char		filestring[MAX_OSPATH];
 	char		cfgname[MAX_OSPATH];
 	char		cfgnamedir[MAX_OSPATH];
@@ -886,75 +787,6 @@ void ExecList_Init(void)
 
 	for (search = com_searchpaths; search; search = search->next)
 	{
-#ifdef _WIN32
-		q_snprintf(filestring, sizeof(filestring), "%s/*.cfg", search->filename); // search gamedir
-		fhnd = FindFirstFile(filestring, &fdat);
-		if (fhnd != INVALID_HANDLE_VALUE)
-		{
-			do
-			{
-				strncpy(cfgname, fdat.cFileName, sizeof(cfgname) - 1);
-				cfgname[sizeof(cfgname) - 1] = '\0';
-				FileList_Add(cfgname, NULL, &execlist); // woods #demolistsort add arg
-			} while (FindNextFile(fhnd, &fdat));
-			FindClose(fhnd);
-		}
-
-		q_snprintf(filestring, sizeof(filestring), "%s/aliases/*.cfg", search->filename);
-		fhnd = FindFirstFile(filestring, &fdat);
-		if (fhnd != INVALID_HANDLE_VALUE)
-		{
-			do
-			{
-				strncpy(cfgname, fdat.cFileName, sizeof(cfgname) - 1);
-				cfgname[sizeof(cfgname) - 1] = '\0';
-				q_snprintf(cfgnamedir, sizeof(cfgnamedir), "aliases/%s", cfgname);
-				FileList_Add(cfgnamedir, NULL, &execlist); // woods #demolistsort add arg
-			} while (FindNextFile(fhnd, &fdat));
-			FindClose(fhnd);
-		}
-
-		q_snprintf(filestring, sizeof(filestring), "%s/names/*.cfg", search->filename);
-		fhnd = FindFirstFile(filestring, &fdat);
-		if (fhnd != INVALID_HANDLE_VALUE)
-		{
-			do
-			{
-				strcpy(cfgname, fdat.cFileName);
-				q_snprintf(cfgnamedir, sizeof(cfgnamedir), "names/%s", cfgname);
-				FileList_Add(cfgnamedir, NULL, &execlist); // woods #demolistsort add arg
-			} while (FindNextFile(fhnd, &fdat));
-			FindClose(fhnd);
-		}
-
-		q_snprintf(filestring, sizeof(filestring), "%s/backups/*.cfg", search->filename);
-		fhnd = FindFirstFile(filestring, &fdat);
-		if (fhnd != INVALID_HANDLE_VALUE)
-		{
-			do
-			{
-				strncpy(cfgname, fdat.cFileName, sizeof(cfgname) - 1);
-				cfgname[sizeof(cfgname) - 1] = '\0';
-				q_snprintf(cfgnamedir, sizeof(cfgnamedir), "backups/%s", cfgname);
-				FileList_Add(cfgnamedir, NULL, &execlist); // woods #demolistsort add arg
-			} while (FindNextFile(fhnd, &fdat));
-			FindClose(fhnd);
-		}
-
-		q_snprintf(filestring, sizeof(filestring), "%s/configs/*.cfg", search->filename);
-		fhnd = FindFirstFile(filestring, &fdat);
-		if (fhnd != INVALID_HANDLE_VALUE)
-		{
-			do
-			{
-				strncpy(cfgname, fdat.cFileName, sizeof(cfgname) - 1);
-				cfgname[sizeof(cfgname) - 1] = '\0';
-				q_snprintf(cfgnamedir, sizeof(cfgnamedir), "configs/%s", cfgname);
-				FileList_Add(cfgnamedir, NULL, &execlist); // woods #demolistsort add arg
-			} while (FindNextFile(fhnd, &fdat));
-			FindClose(fhnd);
-		}
-#else
 		q_snprintf(filestring, sizeof(filestring), "%s/", search->filename); // search gamedir
 		dir_p = opendir(filestring);
 		if (dir_p != NULL)
@@ -1042,7 +874,6 @@ void ExecList_Init(void)
 			}
 			closedir(dir_p);
 	}
-#endif
 	}
 }
 
@@ -1065,13 +896,8 @@ void ParticleList_Rebuild (void)
 
 void ParticleList_Init (void)
 {
-#ifdef _WIN32
-	WIN32_FIND_DATA	fdat;
-	HANDLE		fhnd;
-#else
 	DIR* dir_p;
 	struct dirent* dir_t;
-#endif
 	char		filestring[MAX_OSPATH];
 	char		cfgname[32];
 	char		cfgnamedir[32];
@@ -1085,23 +911,6 @@ void ParticleList_Init (void)
 	{
 		if (!search->pack) //directory
 		{
-#ifdef _WIN32
-
-
-			q_snprintf(filestring, sizeof(filestring), "%s/particles/*.cfg", search->filename);
-			fhnd = FindFirstFile(filestring, &fdat);
-			if (fhnd != INVALID_HANDLE_VALUE)
-			{
-				do
-				{
-					strcpy(cfgname, fdat.cFileName);
-					COM_StripExtension(cfgname, cfgname, sizeof(cfgname));
-					sprintf(cfgnamedir, "%s", cfgname);
-					FileList_Add(cfgnamedir, NULL, &particlelist); // woods #demolistsort add arg
-				} while (FindNextFile(fhnd, &fdat));
-				FindClose(fhnd);
-			}
-#else
 			q_snprintf(filestring, sizeof(filestring), "%s/particles/", search->filename);
 			dir_p = opendir(filestring);
 			if (dir_p != NULL)
@@ -1119,7 +928,6 @@ void ParticleList_Init (void)
 				}
 				closedir(dir_p);
 			}
-#endif
 		}
 		else //pakfile
 		{
@@ -1166,16 +974,10 @@ void DemoList_Rebuild (void)
 // TODO: Factor out to a general-purpose file searching function
 void DemoList_Init (void)
 {
-#ifdef _WIN32
-	WIN32_FIND_DATA	fdat;
-	SYSTEMTIME stUTC, stLocal;
-	HANDLE		fhnd;
-#else
 	DIR		*dir_p;
 	struct dirent	*dir_t;
 	struct stat file_stat;
 	struct tm* tm;
-#endif
 	char		filestring[MAX_OSPATH];
 	char		demname[50];
 	char		ignorepakdir[32];
@@ -1192,27 +994,6 @@ void DemoList_Init (void)
 	{
 		if (!search->pack) //directory
 		{
-#ifdef _WIN32
-			q_snprintf (filestring, sizeof(filestring), "%s/demos/*.dem", search->filename); // woods #demosfolder
-			fhnd = FindFirstFile(filestring, &fdat);
-			if (fhnd == INVALID_HANDLE_VALUE)
-				continue;
-			do
-			{
-				// Convert the last-write time to local time
-				FileTimeToSystemTime(&fdat.ftLastWriteTime, &stUTC);
-				SystemTimeToTzSpecificLocalTime(NULL, &stUTC, &stLocal);
-
-				// Build a string showing the date
-				sprintf(dateStr, "%04d-%02d-%02d %02d:%02d:%02d",
-					stLocal.wYear, stLocal.wMonth, stLocal.wDay,
-					stLocal.wHour, stLocal.wMinute, stLocal.wSecond);
-
-				COM_StripExtension(fdat.cFileName, demname, sizeof(demname));
-				FileList_Add (demname, dateStr, &demolist);
-			} while (FindNextFile(fhnd, &fdat));
-			FindClose(fhnd);
-#else
 			q_snprintf (filestring, sizeof(filestring), "%s/demos/", search->filename); // woods #demosfolder
 			dir_p = opendir(filestring);
 			if (dir_p == NULL)
@@ -1258,7 +1039,6 @@ void DemoList_Init (void)
 				FileList_Add (demname, dateStr, &demolist);
 			}
 			closedir(dir_p);
-#endif
 		}
 		else //pakfile
 		{
@@ -1306,34 +1086,6 @@ int SkyhasValidExtension (char* filename)
 
 void SkyList_Recurse(const char* basePath)
 {
-#ifdef _WIN32
-	char filestring[MAX_OSPATH], newBasePath[MAX_OSPATH], fullSkyName[MAX_OSPATH], skyname[32];
-	WIN32_FIND_DATA fdat;
-	HANDLE fhnd;
-	q_snprintf(filestring, sizeof(filestring), "%s/*", basePath);
-	fhnd = FindFirstFile(filestring, &fdat);
-	if (fhnd == INVALID_HANDLE_VALUE)
-		return;
-	do
-	{
-		if (fdat.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY && strcmp(fdat.cFileName, ".") != 0 && strcmp(fdat.cFileName, "..") != 0) {
-			q_snprintf(newBasePath, sizeof(newBasePath), "%s/%s", basePath, fdat.cFileName);
-			SkyList_Recurse (newBasePath);
-		}
-		else if (SkyhasValidExtension(fdat.cFileName)) {
-			COM_StripExtension(fdat.cFileName, skyname, sizeof(skyname));
-			skyname[strlen(skyname) - 2] = '\0'; // remove "bk" part
-			char* lastSlash = strrchr(basePath, '/');
-			const char* parentDirectory = lastSlash ? lastSlash + 1 : basePath;
-			if (strcmp(parentDirectory, "env") != 0)
-				q_snprintf(fullSkyName, sizeof(fullSkyName), "%s/%s", parentDirectory, skyname);
-			else
-				q_snprintf(fullSkyName, sizeof(fullSkyName), "%s", skyname);
-			FileList_Add (fullSkyName, NULL, &skylist); // woods #demolistsort add arg
-		}
-	} while (FindNextFile(fhnd, &fdat));
-	FindClose(fhnd);
-#else
 	char newBasePath[MAX_OSPATH], fullSkyName[MAX_OSPATH], skyname[32];
 	DIR* dir_p = opendir(basePath);
 	struct dirent* dir_t;
@@ -1357,7 +1109,6 @@ void SkyList_Recurse(const char* basePath)
 		}
 	}
 	closedir(dir_p);
-#endif
 }
 
 void SkyList_Init (void)
@@ -1407,13 +1158,8 @@ void MusicList_Rebuild (void)
 
 void MusicList_Init(void)
 {
-#ifdef _WIN32
-	WIN32_FIND_DATA fdat;
-	HANDLE fhnd;
-#else
 	DIR* dir_p;
 	struct dirent* dir_t;
-#endif
 	char filestring[MAX_OSPATH];
 	char musicname[32];
 	searchpath_t* search;
@@ -1424,21 +1170,6 @@ void MusicList_Init(void)
 	{
 		if (!search->pack) //directory
 		{
-#ifdef _WIN32
-			for (int i = 0; wanted_handlers[i].ext != NULL; ++i)
-			{
-				q_snprintf(filestring, sizeof(filestring), "%s/music/*.%s", search->filename, wanted_handlers[i].ext);
-				fhnd = FindFirstFile(filestring, &fdat);
-				if (fhnd == INVALID_HANDLE_VALUE)
-					continue;
-				do
-				{
-					COM_StripExtension(fdat.cFileName, musicname, sizeof(musicname));
-					FileList_Add(musicname, NULL, &musiclist);
-				} while (FindNextFile(fhnd, &fdat));
-				FindClose(fhnd);
-			}
-#else
 			for (int i = 0; wanted_handlers[i].ext != NULL; ++i)
 			{
 				q_snprintf(filestring, sizeof(filestring), "%s/music/", search->filename);
@@ -1460,7 +1191,6 @@ void MusicList_Init(void)
 				}
 				closedir(dir_p);
 			}
-#endif
 		}
 		else //pakfile
 		{
@@ -1528,50 +1258,6 @@ int FileHasValidExtension(const char* filename)
 
 void FileList_Recurse(const char* basePath, int depth, const char* initialBasePath)
 {
-#ifdef _WIN32
-	char currentBasePath[MAX_OSPATH], searchPath[MAX_OSPATH], fullFileName[MAX_OSPATH];
-	WIN32_FIND_DATA fdat;
-	HANDLE fhnd;
-
-	if (depth > 2)
-		return; // Only go two directories deep
-
-	// Copy basePath to currentBasePath
-	q_strlcpy(currentBasePath, basePath, sizeof(currentBasePath));
-
-	q_snprintf(searchPath, sizeof(searchPath), "%s/*", currentBasePath);
-
-	fhnd = FindFirstFile(searchPath, &fdat);
-	if (fhnd == INVALID_HANDLE_VALUE)
-		return;
-
-	do
-	{
-		if (strcmp(fdat.cFileName, ".") != 0 && strcmp(fdat.cFileName, "..") != 0)
-		{
-			if (fdat.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-			{
-				// Build the path to the new directory
-				char newBasePath[MAX_OSPATH];
-				q_snprintf(newBasePath, sizeof(newBasePath), "%s/%s", currentBasePath, fdat.cFileName);
-				// Recurse into the directory
-				FileList_Recurse(newBasePath, depth + 1, initialBasePath);
-			}
-			else if (FileHasValidExtension(fdat.cFileName))
-			{
-				// Build the full file path
-				q_snprintf(fullFileName, sizeof(fullFileName), "%s/%s", currentBasePath, fdat.cFileName);
-				// Get the path relative to initialBasePath
-				const char* relativePath = fullFileName + strlen(initialBasePath);
-				if (*relativePath == '/' || *relativePath == '\\')
-					relativePath++; // Skip the leading '/' or '\'
-				FileList_Add(relativePath, NULL, &textlist); // Add file with proper path to list
-			}
-		}
-	} while (FindNextFile(fhnd, &fdat));
-
-	FindClose(fhnd);
-#else
 	char currentBasePath[MAX_OSPATH], fullFileName[MAX_OSPATH];
 	DIR* dir_p;
 	struct dirent* dir_t;
@@ -1617,7 +1303,6 @@ void FileList_Recurse(const char* basePath, int depth, const char* initialBasePa
 		}
 	}
 	closedir(dir_p);
-#endif
 }
 
 void TextList_Init(void)
@@ -1630,11 +1315,7 @@ void TextList_Init(void)
 	const char* initialBasePath = com_basedir; // set initialBasePath to com_basedir
 
 	char id1Path[MAX_OSPATH]; // always search the "id1" directory
-#ifdef _WIN32
-	q_snprintf(id1Path, sizeof(id1Path), "%s\\id1", com_basedir);
-#else
 	q_snprintf(id1Path, sizeof(id1Path), "%s/id1", com_basedir);
-#endif
 	FileList_Recurse(id1Path, 0, initialBasePath);
 
 	char gameDirName[MAX_OSPATH]; // extract the game directory name from com_gamedir
@@ -1737,7 +1418,6 @@ static void Host_Status_f (void)
 	print_fn (    "host:    %s\n", Cvar_VariableString ("hostname"));
 	print_fn (    "version: "ENGINE_NAME_AND_VER"\n");
 
-#if 1
 	numaddresses = NET_ListAddresses(addresses, sizeof(addresses)/sizeof(addresses[0]));
 	for (i = 0; i < numaddresses; i++)
 	{
@@ -1746,14 +1426,6 @@ static void Host_Status_f (void)
 		else
 			print_fn ("tcp/ip:  %s\n", addresses[i]);	//Spike -- FIXME: we should really have ports displayed here or something
 	}
-#else
-	if (ipv4Available)
-		print_fn ("tcp/ip:  %s\n", my_ipv4_address);	//Spike -- FIXME: we should really have ports displayed here or something
-	if (ipv6Available)
-		print_fn ("ipv6:    %s\n", my_ipv6_address);
-	if (ipxAvailable)
-		print_fn ("ipx:     %s\n", my_ipx_address);
-#endif
 	print_fn (    "map:     %s\n", sv.name);
 
 	for (i = 1,j=0; i < MAX_MODELS; i++)
@@ -2106,117 +1778,12 @@ ICMP_Ping_Host -- woods #icmp
 ==================
 */
 
-#ifdef _WIN32
-int ICMP_Ping_Host(const char* host)
-{
-	char command[256];
-	char buffer[128];
-	snprintf(command, sizeof(command), "ping -n 1 -w 150 %s", host);
-
-	HANDLE hRead, hWrite;
-	SECURITY_ATTRIBUTES sa = { sizeof(SECURITY_ATTRIBUTES), NULL, TRUE };
-
-	if (!CreatePipe(&hRead, &hWrite, &sa, 0)) {
-		Con_DPrintf("Failed to create pipe\n");
-		return -1;
-	}
-
-	STARTUPINFO si = { sizeof(STARTUPINFO) };
-	PROCESS_INFORMATION pi;
-	si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
-	si.hStdOutput = hWrite;
-	si.hStdError = hWrite;
-	si.wShowWindow = SW_HIDE;  // Prevents a window from popping up
-
-	if (!CreateProcess(NULL, command, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
-		Con_DPrintf("Failed to execute command: %s\n", command);
-		CloseHandle(hWrite);
-		CloseHandle(hRead);
-		return -1;
-	}
-
-	CloseHandle(hWrite);
-
-	// Read the output
-	DWORD bytesRead;
-	BOOL success;
-	float rtt = -1;
-	while (success = ReadFile(hRead, buffer, sizeof(buffer) - 1, &bytesRead, NULL), success&& bytesRead > 0) {
-		buffer[bytesRead] = '\0';
-		char* rtt_start = strstr(buffer, "time=");
-		if (rtt_start != NULL) {
-			sscanf(rtt_start, "time=%f", &rtt);
-			break;
-		}
-	}
-
-	CloseHandle(hRead);
-	WaitForSingleObject(pi.hProcess, INFINITE);
-	CloseHandle(pi.hProcess);
-	CloseHandle(pi.hThread);
-
-	if (rtt >= 0) {
-		Con_DPrintf("RTT calculated: %.2f ms\n", rtt);
-		return (int)rtt;
-	}
-	else {
-		Con_DPrintf("Failed to retrieve RTT\n");
-		return -1;
-	}
-}
-#elif defined(__SWITCH__)
 int ICMP_Ping_Host(const char* host)
 {
 	/* No shell / popen() on Switch. */
 	(void)host;
 	return -1;
 }
-#else  //  linux/macOS
-int ICMP_Ping_Host(const char* host)
-{
-	char command[256];
-	char buffer[128];
-
-#ifdef __APPLE__
-	snprintf(command, sizeof(command), "ping -c 1 -W 200 %s", host);
-#elif defined(__linux__)
-	snprintf(command, sizeof(command), "ping -c 1 -W 1 %s", host);
-#else
-	snprintf(command, sizeof(command), "ping -c 1 %s", host);
-#endif
-
-	FILE* fp = popen(command, "r");
-	if (fp == NULL) {
-		perror("popen failed");
-		return -1;
-	}
-
-	Con_DPrintf("Executing command: %s\n", command);
-
-	float rtt = -1;
-
-	while (fgets(buffer, sizeof(buffer), fp) != NULL) // Read the output line by line to find the RTT
-	{ 
-		char* rtt_start = strstr(buffer, "time=");
-		if (rtt_start != NULL) {
-			rtt_start += 5; // Move past "time=" to the number
-			rtt = strtof(rtt_start, NULL);
-			Con_DPrintf("RTT calculated: %.2f ms\n", rtt);
-			break;
-		}
-	}
-
-	int status = pclose(fp);
-	if (status == 0 && rtt != -1) {
-		Con_DPrintf("Host %s is reachable with RTT %.2f ms.\n", host, rtt);
-		return (int)rtt;
-	}
-	else {
-		Con_DPrintf("Host %s is not reachable or RTT calculation failed.\n", host);
-		return -1;
-	}
-}
-#endif
 
 /*
 ==================
@@ -2398,10 +1965,8 @@ static void Host_Map_f (void)
 	if (!sv.active)
 		return;
 
-#ifdef __SWITCH__
 	NX_Log ("map %s: skill %d, coop %d, deathmatch %d, folder %s", name, current_skill,
 		(int) coop.value, (int) deathmatch.value, COM_GetGameNames (true));
-#endif
 
 	if (cls.state != ca_dedicated)
 	{
@@ -4843,7 +4408,7 @@ static void Host_Download_f(void)
 //		if (cls.state == ca_connected)
 //			Cmd_ForwardToServer ();
 
-		CL_ManualDownload_f (fname); // woods #manualdownload
+		Con_Printf ("Web downloads are not available on Switch\n"); // no curl
 		return;
 	}
 	else if (cmd_source == src_client)

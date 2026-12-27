@@ -25,7 +25,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "quakedef.h"
 #include "net_defs.h"
 
-#include <curl/curl.h> // woods #libcurl
 
 qsocket_t	*net_activeSockets = NULL;
 qsocket_t	*net_freeSockets = NULL;
@@ -41,7 +40,7 @@ int		DEFAULTnet_hostport = 26000;
 char		my_ipx_address[NET_NAMELEN];
 char		my_ipv4_address[NET_NAMELEN];
 char		my_ipv6_address[NET_NAMELEN];
-char        my_public_ip[NET_NAMELEN]; // woods #extip
+char        my_public_ip[NET_NAMELEN] = "UNKNOWN"; // woods #extip
 
 qboolean	listening = false; // woods #listens
 
@@ -77,56 +76,6 @@ cvar_t	hostname = {"hostname", "UNNAMED", CVAR_SERVERINFO};
 int		net_driverlevel;
 
 double		net_time;
-
-static size_t WriteCallback(void* contents, size_t size, size_t nmemb, void* userp) // woods #extip
-{
-	size_t realsize = size * nmemb;
-	char* buffer = (char*)userp;
-	size_t buffer_len = strlen(buffer);
-	size_t buffer_remaining = NET_NAMELEN - buffer_len - 1;
-
-	if (realsize > buffer_remaining) {
-		realsize = buffer_remaining;
-	}
-
-	memcpy(buffer + buffer_len, contents, realsize);
-	buffer[buffer_len + realsize] = '\0';
-
-	return realsize;
-}
-
-int GetExternalIP(void* data) // woods #extip
-{
-	CURL* curl;
-	CURLcode res;
-	char public_ip[NET_NAMELEN] = { 0 };
-
-	strncpy(my_public_ip, "UNKNOWN", sizeof(my_public_ip));
-
-	curl = curl_easy_init();
-	if (curl) {
-		curl_easy_setopt(curl, CURLOPT_URL, "http://checkip.amazonaws.com");
-		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
-		curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void*)public_ip);
-		res = curl_easy_perform(curl);
-		if (res == CURLE_OK)
-		{
-			public_ip[strcspn(public_ip, "\n")] = '\0'; // Strip newline
-			strncpy(my_public_ip, public_ip, sizeof(my_public_ip) - 1);
-			my_public_ip[sizeof(my_public_ip) - 1] = '\0'; // Ensure null-termination
-			Con_DPrintf("Public IP: %s\n", my_public_ip);
-		}
-		else
-		{
-			Con_DPrintf("curl_easy_perform() failed: %s\n", curl_easy_strerror(res));
-		}
-		curl_easy_cleanup(curl);
-	}
-	else {
-		Con_DPrintf("curl_easy_init() failed\n");
-	}
-	return 0; // Return success
-}
 
 double SetNetTime (void)
 {
@@ -233,10 +182,7 @@ const char *NET_QSocketGetTrueAddressString (const qsocket_t *s)
 {
 	return s->trueaddress;
 }
-const char *NET_QSocketGetMaskedAddressString (const qsocket_t *s)
-{
-	return s->maskedaddress;
-}
+
 qboolean NET_QSocketGetProQuakeAngleHack(const qsocket_t *s)
 {
 	if (s && !s->disconnected)
@@ -387,59 +333,6 @@ void NET_Slist_f (void)
 	SchedulePollProcedure(&slistPollProcedure, 0.1);
 
 	hostCacheCount = 0;
-}
-
-
-void NET_SlistSort (void)
-{
-	if (hostCacheCount > 1)
-	{
-		size_t	i, j;
-		hostcache_t temp;
-		for (i = 0; i < hostCacheCount; i++)
-		{
-			for (j = i + 1; j < hostCacheCount; j++)
-			{
-				if (strcmp(hostcache[j].name, hostcache[i].name) < 0)
-				{
-					memcpy(&temp, &hostcache[j], sizeof(hostcache_t));
-					memcpy(&hostcache[j], &hostcache[i], sizeof(hostcache_t));
-					memcpy(&hostcache[i], &temp, sizeof(hostcache_t));
-				}
-			}
-		}
-	}
-}
-
-
-const char *NET_SlistPrintServer (size_t idx)
-{
-	static char	string[64];
-
-	if (idx >= hostCacheCount)
-		return "";
-
-	if (hostcache[idx].maxusers)
-	{
-		q_snprintf(string, sizeof(string), "%-15.15s %-15.15s %2u/%2u\n",
-					hostcache[idx].name, hostcache[idx].map,
-					hostcache[idx].users, hostcache[idx].maxusers);
-	}
-	else
-	{
-		q_snprintf(string, sizeof(string), "%-15.15s %-15.15s\n",
-					hostcache[idx].name, hostcache[idx].map);
-	}
-
-	return string;
-}
-
-
-const char *NET_SlistPrintServerName (size_t idx)
-{
-	if (idx >= hostCacheCount)
-		return "";
-	return hostcache[idx].cname;
 }
 
 const char* NET_SlistPrintServerInfo (size_t idx, ServerInfoType type) // woods #serversmenu
@@ -767,51 +660,6 @@ int NET_ListAddresses(qhostaddr_t *addresses, int maxaddresses) // woods
 	return result;
 }
 
-#if defined(__APPLE__) || defined(__linux__)
-#include <ifaddrs.h>
-#include <net/if.h>
-
-int Unix_QueryAddresses(qhostaddr_t* addresses, int maxaddresses) // woods #extip
-{
-	struct ifaddrs* ifaddr, * ifa;
-	int family;
-	int count = 0;
-
-	if (getifaddrs(&ifaddr) == -1) {
-		perror("getifaddrs");
-		return 0;
-	}
-
-	for (ifa = ifaddr; ifa != NULL && count < maxaddresses; ifa = ifa->ifa_next) {
-		if (ifa->ifa_addr == NULL)
-			continue;
-
-		family = ifa->ifa_addr->sa_family;
-
-		// Skip loopback interfaces
-		if (ifa->ifa_flags & IFF_LOOPBACK)
-			continue;
-
-		// Only interested in IPv4 addresses (use AF_INET6 for IPv6)
-		if (family == AF_INET) {
-			char host[NI_MAXHOST];
-
-			if (getnameinfo(ifa->ifa_addr, sizeof(struct sockaddr_in),
-				host, sizeof(host), NULL, 0, NI_NUMERICHOST) != 0) {
-				continue;
-			}
-
-			// Store the address directly into addresses[count]
-			q_strlcpy(addresses[count], host, NET_NAMELEN);
-			count++;
-		}
-	}
-
-	freeifaddrs(ifaddr);
-	return count;
-}
-#endif
-
 /*
 ==================
 NET_SendMessage
@@ -1089,11 +937,6 @@ void NET_Init (void)
 		i++;
 		net_drivers[net_driverlevel].initialized = true;
 
-#if defined(__APPLE__) || defined(__linux__)
-		if (strcmp(net_drivers[net_driverlevel].name, "Datagram") == 0) // woods #extip
-			net_drivers[net_driverlevel].QueryAddresses = Unix_QueryAddresses;
-#endif
-
 		if (listening)
 			net_drivers[net_driverlevel].Listen (true);
 	}
@@ -1120,9 +963,6 @@ void NET_Init (void)
 		Con_DPrintf("IPv6 address %s\n", my_ipv6_address);
 	}
 
-	curl_global_init(CURL_GLOBAL_DEFAULT); // woods #libcurl
-
-	SDL_CreateThread(GetExternalIP, "ExternalIPThread", NULL); // woods #extip
 }
 
 /*
@@ -1134,8 +974,6 @@ NET_Shutdown
 void NET_Shutdown (void)
 {
 	qsocket_t	*sock;
-
-	curl_global_cleanup(); // woods #libcurl
 
 	SetNetTime();
 

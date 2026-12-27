@@ -1,56 +1,32 @@
 /*
  * nx_stubs.c -- Nintendo Switch stubs for desktop-only features.
  *
- * libcurl is not linked into the Switch build.  Every call site in the engine
- * checks curl_easy_init() for NULL and disables the online feature
- * (server browser, web download check) when it fails, so returning NULL here
- * is the same as "no network helper available".
+ * SDL's Switch video driver refers to EGL, but only calls it for an SDL window,
+ * and this port has none (nx_dk.c draws).  Linking the real EGL would add all of
+ * Mesa, 5 MB, for nothing.
  */
 
 #include <stddef.h>
 
-void *curl_easy_init(void)
-{
-	return NULL;
-}
-
-int curl_easy_setopt(void *curl, int option, ...)
-{
-	(void)curl;
-	(void)option;
-	return 0;
-}
-
-int curl_easy_perform(void *curl)
-{
-	(void)curl;
-	return 0;
-}
-
-void curl_easy_cleanup(void *curl)
-{
-	(void)curl;
-}
-
-const char *curl_easy_strerror(int code)
-{
-	(void)code;
-	return "curl is disabled in this build";
-}
-
-int curl_easy_getinfo(void *curl, int info, ...)
-{
-	(void)curl;
-	(void)info;
-	return 0;
-}
-
-int curl_global_init(long flags)
-{
-	(void)flags;
-	return 0;
-}
-
-void curl_global_cleanup(void)
-{
-}
+#define EGL_STUB(name)	void *name (void) { return NULL; }
+EGL_STUB (eglBindAPI)
+EGL_STUB (eglChooseConfig)
+EGL_STUB (eglCreateContext)
+EGL_STUB (eglCreatePbufferSurface)
+EGL_STUB (eglCreateWindowSurface)
+EGL_STUB (eglDestroyContext)
+EGL_STUB (eglDestroySurface)
+EGL_STUB (eglGetConfigAttrib)
+EGL_STUB (eglGetDisplay)
+EGL_STUB (eglGetError)
+EGL_STUB (eglGetPlatformDisplay)
+EGL_STUB (eglGetProcAddress)
+EGL_STUB (eglInitialize)
+EGL_STUB (eglMakeCurrent)
+EGL_STUB (eglQueryAPI)
+EGL_STUB (eglQueryString)
+EGL_STUB (eglSwapBuffers)
+EGL_STUB (eglSwapInterval)
+EGL_STUB (eglTerminate)
+EGL_STUB (eglWaitGL)
+EGL_STUB (eglWaitNative)

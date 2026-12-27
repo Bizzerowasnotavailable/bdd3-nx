@@ -26,13 +26,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "quakedef.h"
 #include "net_defs.h"
 
-#ifdef __SWITCH__
 /* newlib on Switch lacks a few IPv6 helpers; provide the layout used by setsockopt. */
 #ifndef IPV6_JOIN_GROUP
 #define IPV6_JOIN_GROUP 20
 #endif
 struct bdd3_ipv6_mreq { struct in6_addr ipv6mr_multiaddr; unsigned int ipv6mr_interface; };
-#endif
 
 static sys_socket_t net_acceptsocket4 = INVALID_SOCKET;	// socket for fielding new connections
 static sys_socket_t net_controlsocket4;
@@ -76,12 +74,6 @@ sys_socket_t UDP4_Init (void)
 	}
 	else
 	{
-#ifdef __linux__
-		//gethostbyname(gethostname()) is only supported if the hostname can be looked up on an actual name server
-		//this means its usable as a test to see if other hosts can see it, but means we cannot use it to find out the local address.
-		//it also means stalls and slow loading and other undesirable behaviour, so lets stop doing this legacy junk.
-		//we probably have multiple interfaces nowadays anyway (wan and lan and wifi and localhost and linklocal addresses and zomgwtf).
-#else
 		// determine my name & address
 		int	err;
 		char	buff[MAXHOSTNAMELEN];
@@ -95,17 +87,6 @@ sys_socket_t UDP4_Init (void)
 		else
 		{
 			buff[MAXHOSTNAMELEN - 1] = 0;
-#ifdef PLATFORM_OSX
-			// ericw -- if our hostname ends in ".local" (a macOS thing),
-			// don't bother calling gethostbyname(), because it blocks for a few seconds
-			// and then fails (on my system anyway.)
-			tst = strstr(buff, ".local");
-			if (tst && tst[6] == '\0')
-			{
-				Con_SafePrintf("UDP_Init: skipping gethostbyname for %s\n", buff);
-			}
-			else
-#endif
 			if (!(local = gethostbyname(buff)))
 			{
 				Con_SafePrintf("UDP4_Init: WARNING: gethostbyname failed (%s)\n",
@@ -118,7 +99,6 @@ sys_socket_t UDP4_Init (void)
 			else
 				myAddr4 = *(in_addr_t *)local->h_addr_list[0];
 		}
-#endif
 	}	
 
 	if ((net_controlsocket4 = UDP4_OpenSocket(0)) == INVALID_SOCKET)
@@ -478,11 +458,7 @@ int UDP_GetSocketAddr (sys_socket_t socketid, struct qsockaddr *addr)
 	}
 	else if (addr->qsa_family == AF_INET6)
 	{
-#ifdef __SWITCH__
 		static const struct in6_addr in6addr_any = {0};
-#else
-		static const struct in6_addr in6addr_any = IN6ADDR_ANY_INIT;
-#endif
 		if (!memcmp(&((struct sockaddr_in6 *)addr)->sin6_addr, &in6addr_any, sizeof(in6addr_any)))
 			memcpy(&((struct sockaddr_in6 *)addr)->sin6_addr, &myAddrv6, sizeof(((struct sockaddr_in6 *)addr)->sin6_addr));
 	}
@@ -717,11 +693,7 @@ sys_socket_t UDP6_OpenSocket (int port)
 	if (bind (newsocket, (struct sockaddr *)&address, sizeof(address)) == 0)
 	{
 		//we don't know if we're the server or not. oh well.
-#ifdef __SWITCH__
 		struct bdd3_ipv6_mreq req;
-#else
-		struct ipv6_mreq req;
-#endif
 		memset(&req, 0, sizeof(req));
 		req.ipv6mr_multiaddr.s6_addr[0] = 0xff;
 		req.ipv6mr_multiaddr.s6_addr[1] = 0x03;
@@ -880,51 +852,12 @@ int UDP6_GetAddrFromName (const char *name, struct qsockaddr *addr)
 
 //=============================================================================
 
-#ifdef __linux__ //sadly there is no posix standard for querying all ipv4+ipv6 addresses.
-#include <ifaddrs.h>
-static struct ifaddrs *iflist;
-static double iftime; //requery sometimes.
-static int UDP_GetAddresses(qhostaddr_t *addresses, int maxaddresses, int fam)
-{
-	struct ifaddrs *ifa;
-	int result = 0;
-	double time = Sys_DoubleTime();
-	size_t l;
-	if (time - iftime > 1 && iflist)
-	{
-		freeifaddrs(iflist);
-		iflist = NULL;
-	}
-	if (!iflist)
-	{
-		iftime = time;
-		getifaddrs(&iflist);
-	}
-
-	for (ifa = iflist; ifa && result < maxaddresses; ifa = ifa->ifa_next)
-	{
-		//can happen if the interface is not bound.
-		if (ifa->ifa_addr == NULL)
-			continue;
-		if (fam == ifa->ifa_addr->sa_family)
-		{
-			q_strlcpy(addresses[result], UDP_AddrToString((struct qsockaddr*)ifa->ifa_addr, false), sizeof(addresses[0]));
-			l = strlen(addresses[result]);	//trim any useless :0 port numbers.
-			if (l > 2 && !strcmp(addresses[result]+l-2, ":0"))
-				addresses[result][l-2] = 0;
-			result++;
-		}
-	}
-	return result;
-}
-#else
 //for other systems, like macs, where we don't know how to query this stuff properly.
 //FIXME: there is a posix standard for ipv4 at least.
 static int UDP_GetAddresses(qhostaddr_t *addresses, int maxaddresses, int fam)
 {
 	return 0;
 }
-#endif
 int     UDP4_GetAddresses (qhostaddr_t *addresses, int maxaddresses)
 {
 	return UDP_GetAddresses(addresses, maxaddresses, AF_INET);

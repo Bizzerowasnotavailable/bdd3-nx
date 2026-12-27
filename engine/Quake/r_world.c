@@ -152,11 +152,9 @@ void R_MarkSurfaces (void)
 		if (cl.worldmodel->textures[i])
 			cl.worldmodel->textures[i]->texturechains[chain_world] = NULL;
 
-#ifndef SDL_THREADS_DISABLED
 	if (RSceneCache_Queue(vis))
 		return;
 	lightmaps_skipupdates = false;
-#endif
 
 	//need to do this somewhere...
 	R_PushDlights ();
@@ -747,14 +745,8 @@ static void GLWater_CreateShaders (void)
 			"clouds.a *= Alpha;\n"
 			"sky = (sky.rgb*(1.0-clouds.a)) + (clouds.a*clouds.rgb);\n"
 
-#if 1	//sky is logically an infinite distance away, so fog is just an alpha blend with the colour, no distance calcs needed.
 			"if (gl_Fog.density > 0.0)\n"
 				"sky.rgb = mix(sky.rgb, gl_Fog.color.rgb, FogAlpha);\n"
-#else	//do fog as normal. we actually have distance values.
-			"float fog = exp(-gl_Fog.density * gl_Fog.density * FogFragCoord * FogFragCoord);\n"
-			"fog = clamp(fog, 0.0, 1.0) * FogAlpha + (1.0-FogAlpha);\n"
-			"sky.rgb = mix(gl_Fog.color.rgb, sky.rgb, fog);\n"
-#endif
 
 			"gl_FragColor = vec4(sky, 1.0);\n"
 		"}\n";
@@ -778,14 +770,8 @@ static void GLWater_CreateShaders (void)
 		"{\n"
 			"vec3 sky = SkyColour.rgb;\n"
 
-#if 1	//sky is logically an infinite distance away, so fog is just an alpha blend with the colour, no distance calcs needed.
 			"if (gl_Fog.density > 0.0)\n"
 				"sky.rgb = mix(sky.rgb, gl_Fog.color.rgb, FogAlpha);\n"
-#else	//do fog as normal. we actually have distance values.
-			"float fog = exp(-gl_Fog.density * gl_Fog.density * FogFragCoord * FogFragCoord);\n"
-			"fog = clamp(fog, 0.0, 1.0) * FogAlpha + (1.0-FogAlpha);\n"
-			"sky.rgb = mix(gl_Fog.color.rgb, sky.rgb, fog);\n"
-#endif
 			"gl_FragColor = vec4(sky, 1.0);\n"
 		"}\n";
 
@@ -1506,9 +1492,7 @@ void R_DrawWorld (void)
 		return;
 
 	R_DrawTextureChains (cl.worldmodel, NULL, chain_world);
-#ifndef SDL_THREADS_DISABLED
 	RSceneCache_Draw(false);
-#endif
 }
 
 /*
@@ -1522,9 +1506,7 @@ void R_DrawWorld_Water (void)
 		return;
 
 	R_DrawTextureChains_Water (cl.worldmodel, NULL, chain_world);
-#ifndef SDL_THREADS_DISABLED
 	RSceneCache_Draw(true);
-#endif
 }
 
 /*
@@ -1542,7 +1524,6 @@ void R_DrawWorld_ShowTris (void)
 
 
 
-#ifndef SDL_THREADS_DISABLED
 /*
 ================
 Scenecache stuff -- spike
@@ -2587,4 +2568,3 @@ void RSceneCache_Shutdown(void)
 	rscenecache.drawing = NULL;
 	skipsubmodels = NULL;
 }
-#endif

@@ -120,7 +120,6 @@ qboolean Cmd_Exists (const char *cmd_name);
 
 cmd_function_t* Cmd_FindCommand (const char* cmd_name); // woods #iwtabcomplete
 
-const char	*Cmd_CompleteCommand (const char *partial);
 // attempts to match a partial command for automatic command line completion
 // returns NULL if nothing fits
 
@@ -131,7 +130,6 @@ const char	*Cmd_Args (void);
 // functions. Cmd_Argv () will return an empty string, not a NULL
 // if arg > argc, so string operations are allways safe.
 
-int Cmd_CheckParm (const char *parm);
 // Returns the position (1 to argc-1) in the command's argument list
 // where the given parameter apears, or 0 if not present
 

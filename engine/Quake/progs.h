@@ -148,9 +148,6 @@ extern	int		type_size[8];
 
 FUNC_NORETURN void PR_RunError (const char *error, ...) FUNC_PRINTF(1,2);
 void PR_RunWarning (const char *error, ...) FUNC_PRINTF(1,2);
-#ifdef __WATCOMC__
-#pragma aux PR_RunError aborts;
-#endif
 
 void ED_PrintEdicts (void);
 void ED_PrintNum (int ent);
@@ -450,14 +447,8 @@ struct qcvm_s
 };
 extern globalvars_t	*pr_global_struct;
 
-#if 0
-extern qcvm_t ssqcvm;
-#define qcvm (&ssqcvm)
-#define PR_SwitchQCVM(n)
-#else
 extern qcvm_t *qcvm;
 void PR_SwitchQCVM(qcvm_t *nvm);
-#endif
 
 void PR_GetSetInputs(usercmd_t *cmd, qboolean set);
 

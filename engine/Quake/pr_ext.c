@@ -1252,15 +1252,9 @@ nolength:
 					{
 						case 'd': case 'i': case 'I':
 						case 'o': case 'u': case 'x': case 'X': case 'p': case 'P':
-#ifdef _WIN32				//not c99
-							*f++ = 'I';
-							*f++ = '6';
-							*f++ = '4';
-#else						//c99
 							*f++ = 'l';
 							if (sizeof(long) == 4)
 								*f++ = 'l';	//go for long long instead
-#endif
 							break;
 					}
 					if (*s == 'p')
@@ -1641,14 +1635,6 @@ static void PF_strftime(void)
 		tm = localtime(&ctime);
 	else
 		tm = gmtime(&ctime);
-
-#ifdef _WIN32
-	//msvc sucks. this is a crappy workaround.
-	if (!strcmp(in, "%R"))
-		in = "%H:%M";
-	else if (!strcmp(in, "%F"))
-		in = "%Y-%m-%d";
-#endif
 
 	strftime(result, STRINGTEMP_LENGTH, in, tm);
 
@@ -3486,78 +3472,6 @@ static void PF_fseek(void)
 		}
 	}
 }
-#if 0
-static void PF_fread(void)
-{
-	size_t fileid = G_FLOAT(OFS_PARM0) - QC_FILE_BASE;
-	int qcptr = G_INT(OFS_PARM1);
-	size_t size = G_INT(OFS_PARM2);
-
-	//FIXME: validate. make usable.
-	char *nativeptr = (char*)sv.edicts + qcptr;
-	
-	G_INT(OFS_RETURN) = 0;
-	if (fileid >= maxfiles)
-		Con_Warning("PF_fread: invalid file handle\n");
-	else if (!qcfiles[fileid].file)
-		Con_Warning("PF_fread: file not open\n");
-	else
-		G_INT(OFS_RETURN) = fread(nativeptr, 1, size, qcfiles[fileid].file);
-}
-static void PF_fwrite(void)
-{
-	size_t fileid = G_FLOAT(OFS_PARM0) - QC_FILE_BASE;
-	int qcptr = G_INT(OFS_PARM1);
-	size_t size = G_INT(OFS_PARM2);
-
-	//FIXME: validate. make usable.
-	const char *nativeptr = (const char*)sv.edicts + qcptr;
-	
-	G_INT(OFS_RETURN) = 0;
-	if (fileid >= maxfiles)
-		Con_Warning("PF_fwrite: invalid file handle\n");
-	else if (!qcfiles[fileid].file)
-		Con_Warning("PF_fwrite: file not open\n");
-	else
-		G_INT(OFS_RETURN) = fwrite(nativeptr, 1, size, qcfiles[fileid].file);
-}
-#ifdef _WIN32
-#include <io.h>
-#else
-#include <unistd.h>
-#endif
-static void PF_fsize(void)
-{
-	size_t fileid = G_FLOAT(OFS_PARM0) - QC_FILE_BASE;
-	G_INT(OFS_RETURN) = 0;
-	if (fileid >= maxfiles)
-		Con_Warning("PF_fread: invalid file handle\n");
-	else if (!qcfiles[fileid].file)
-		Con_Warning("PF_fread: file not open\n");
-	else if (qcfiles[fileid].mode == 0)
-	{
-		G_INT(OFS_RETURN) = qcfiles[fileid].filesize;
-		//can't truncate if we're reading.
-	}
-	else
-	{
-		long curpos = ftell(qcfiles[fileid].file);
-		fseek(qcfiles[fileid].file, 0, SEEK_END);
-		G_INT(OFS_RETURN) = ftell(qcfiles[fileid].file);
-		fseek(qcfiles[fileid].file, curpos, SEEK_SET);
-
-		if (pr_argc>1)
-		{
-			//specifically resize. or maybe extend.
-#ifdef _WIN32
-			_chsize(fileno(qcfiles[fileid].file), G_INT(OFS_PARM1));
-#else
-			ftruncate(fileno(qcfiles[fileid].file), G_INT(OFS_PARM1));
-#endif
-		}
-	}
-}
-#endif
 
 static struct filesearch_s
 {

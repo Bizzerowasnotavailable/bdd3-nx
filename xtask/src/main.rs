@@ -16,8 +16,7 @@ const APP_AUTHOR: &str = "Bizzero";
 const APP_VERSION: &str = "1.0.0";
 const TARGET_NAME: &str = "bdd3-nx";
 
-/// Engine sources (QSS-M 1.6.5 core + Switch platform layer).
-/// Mirrors the QSS-M Makefile object list, with the Switch platform files.
+/// Engine sources (QSS-M 1.6.5 core + Switch platform layer), in engine/Quake.
 const ENGINE_SOURCES: &[&str] = &[
     // renderer / GL
     "gl_refrag.c", "gl_rlight.c", "gl_rmain.c", "gl_fog.c", "gl_rmisc.c",
@@ -38,7 +37,7 @@ const ENGINE_SOURCES: &[&str] = &[
     "cfgfile.c", "host.c", "host_cmd.c", "mathlib.c", "mdfour.c",
     "pr_cmds.c", "pr_ext.c", "pr_edict.c", "pr_exec.c", "pmove.c", "pmovetst.c",
     "sv_main.c", "sv_move.c", "sv_phys.c", "sv_user.c", "world.c", "zone.c",
-    "strlcat.c", "strlcpy.c", "nx_stubs.c", "nx_log.c",
+    "strlcat.c", "strlcpy.c", "nx_stubs.c", "nx_log.c", "nx_dk.c",
 ];
 
 /// Shaders of the deko3d renderer: id, file in engine/shaders, uam stage, define.
@@ -57,17 +56,6 @@ const SHADERS: &[(&str, &str, &str, &str)] = &[
     ("ALIAS_VERT", "alias.vert", "vert", ""),
     ("ALIASSKEL_VERT", "alias.vert", "vert", "SKELETAL"),
     ("ALIAS_FRAG", "alias.frag", "frag", ""),
-];
-
-/// Engine defines for the Switch build. Vorbis is always on: the decoder is
-/// bundled (`thirdparty/stb_vorbis.c`) and the game's soundtrack is Ogg Vorbis only.
-const BASE_DEFINES: &[&str] = &[
-    "__SWITCH__",
-    "USE_SDL2",
-    "SDL_FRAMEWORK",
-    "USE_ZLIB",
-    "USE_CODEC_WAVE",
-    "USE_CODEC_VORBIS",
 ];
 
 fn main() -> ExitCode {
@@ -100,8 +88,7 @@ fn print_help() {
 
 USAGE:
   cargo run -p xtask -- env
-  cargo run -p xtask -- build [--renderer deko3d|gl] [--gpu-checks] [--debug]
-                              [--jobs N] [--no-link]
+  cargo run -p xtask -- build [--gpu-checks] [--debug] [--jobs N] [--no-link]
   cargo run -p xtask -- test <script.cfg> --emu <emulator> --sd <sdmc folder>
                              [--timeout SECS] [--args \"...\"]
 
@@ -109,9 +96,9 @@ USAGE:
 
 COMMANDS:
   env           Show detected devkitPro paths and tool versions.
-  build         Cross-compile the engine and produce dist/bdd3-nx.nro (deko3d) or
-                dist/bdd3-nx-gl.nro (Mesa OpenGL). --gpu-checks links the checking
-                build of deko3d, which reports wrong API use in the log.
+  build         Cross-compile the engine and produce dist/bdd3-nx.nro. --gpu-checks
+                links the checking build of deko3d, which reports wrong API use in
+                the log.
   symbolize     Name the functions in a crash log from logs/ on the SD card.
   test          Run dist/bdd3-nx.nro in an emulator with a console script and
                 collect its screenshots and log in target/tests/<script>/.
@@ -229,7 +216,6 @@ fn workspace_root() -> Result<PathBuf, String> {
 fn cmd_build(args: &[String]) -> Result<(), String> {
     let mut debug = false;
     let mut link = true;
-    let mut deko3d = true;
     let mut gpu_checks = false;
     let mut jobs = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let mut i = 0;
@@ -238,14 +224,6 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             "--debug" => debug = true,
             "--no-link" => link = false,
             "--gpu-checks" => gpu_checks = true,
-            "--renderer" => {
-                i += 1;
-                deko3d = match args.get(i).map(String::as_str) {
-                    Some("deko3d") => true,
-                    Some("gl") => false,
-                    _ => return Err("--renderer needs deko3d or gl".into()),
-                };
-            }
             "--jobs" | "-j" => {
                 i += 1;
                 jobs = args.get(i).and_then(|s| s.parse().ok()).ok_or("--jobs needs a number")?;
@@ -258,22 +236,13 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     let root = workspace_root()?;
     let engine = root.join("engine");
     let src_dir = engine.join("Quake");
-    let target_name = if deko3d { TARGET_NAME.to_string() } else { format!("{TARGET_NAME}-gl") };
-    let build_dir = root
-        .join("target/switch-build")
-        .join(if debug { "debug" } else { "release" })
-        .join(if deko3d { "deko3d" } else { "gl" });
+    let build_dir = root.join("target/switch-build").join(if debug { "debug" } else { "release" });
     let obj_dir = build_dir.join("obj");
     let gen_dir = build_dir.join("gen");
     for d in [&obj_dir, &gen_dir] {
         fs::create_dir_all(d).map_err(|e| format!("mkdir {}: {e}", d.display()))?;
     }
-    let build_id = build_id(&root, &target_name);
-
-    let mut defines = BASE_DEFINES.to_vec();
-    if deko3d {
-        defines.push("NX_DEKO3D");
-    }
+    let build_id = build_id(&root);
 
     let mut sources: Vec<PathBuf> = Vec::new();
     for s in ENGINE_SOURCES {
@@ -283,10 +252,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         }
         sources.push(p);
     }
-    if deko3d {
-        build_shaders(&tc, &engine.join("shaders"), &gen_dir)?;
-        sources.push(src_dir.join("nx_dk.c"));
-    }
+    build_shaders(&tc, &engine.join("shaders"), &gen_dir)?;
     let id_source = gen_dir.join("nx_build.c");
     write_if_changed(&id_source, &format!("const char nx_build_id[] = \"{build_id}\";\n"))?;
     sources.push(id_source);
@@ -305,7 +271,8 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         "-Wno-unused-but-set-variable".into(),
         "-fno-strict-aliasing".into(),
         "-fno-omit-frame-pointer".into(), // backtraces in crash logs
-        "-ffunction-sections".into(),
+        "-ffunction-sections".into(), // with --gc-sections below: unused code is left out
+        "-fdata-sections".into(),
         // `__FILE__` and debug info must not carry the builder's folder names.
         format!("-ffile-prefix-map={}=.", root.display()),
         "-std=gnu11".into(),
@@ -314,10 +281,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         "-I".into(), tc.portlibs.join("include").display().to_string(),
         "-I".into(), tc.libnx.join("include").display().to_string(),
         "-D__SWITCH__".into(),
-    ]
-    .into_iter()
-    .chain(defines.iter().map(|d| format!("-D{d}")))
-    .collect();
+    ];
 
     // Objects are reused when neither the flags, the source nor any header it
     // included (gcc -MMD dependency file) changed since the last build.
@@ -338,11 +302,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         for _ in 0..threads {
             scope.spawn(|| loop {
                 let Some((idx, src)) = queue.lock().unwrap().pop() else { break };
-                let obj = obj_dir.join(format!(
-                    "{}_{}.o",
-                    idx,
-                    src.file_stem().unwrap().to_string_lossy().replace(['.', '-'], "_")
-                ));
+                let obj = object_path(&obj_dir, src);
                 if flags_same && up_to_date(&obj) {
                     done.fetch_add(1, Ordering::SeqCst);
                     continue;
@@ -385,13 +345,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
-    // Collect objects in source order.
-    let mut objs = Vec::new();
-    for (idx, src) in sources.iter().enumerate() {
-        let stem = src.file_stem().unwrap().to_string_lossy().replace(['.', '-'], "_");
-        objs.push(obj_dir.join(format!("{idx}_{stem}.o")));
-    }
-    let elf = build_dir.join(format!("{target_name}.elf"));
+    let elf = build_dir.join(format!("{TARGET_NAME}.elf"));
     let specs = tc.libnx.join("switch.specs");
     let mut link_cmd = Command::new(&tc.gpp);
     // switch.specs reads DEVKITPRO from the environment; make sure it is the
@@ -404,17 +358,14 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         .arg("-fPIE")
         .arg("-specs").arg(&specs)
         .arg("-g")
-        .arg(format!("-Wl,-Map,{}", build_dir.join(format!("{target_name}.map")).display()))
-        .arg("-o").arg(&elf);
-    for o in &objs {
-        link_cmd.arg(o);
-    }
-    link_cmd
+        .arg("-Wl,--gc-sections")
+        .arg(format!("-Wl,-Map,{}", build_dir.join(format!("{TARGET_NAME}.map")).display()))
+        .arg("-o").arg(&elf)
+        .args(sources.iter().map(|src| object_path(&obj_dir, src)))
         .arg(format!("-L{}", tc.portlibs.join("lib").display()))
         .arg(format!("-L{}", tc.libnx.join("lib").display()))
-        .args(if !deko3d { None } else if gpu_checks { Some("-ldeko3dd") } else { Some("-ldeko3d") })
-        .arg("-lSDL2").arg("-lEGL").arg("-lglapi").arg("-ldrm_nouveau")
-        .arg("-lz").arg("-lnx").arg("-lm");
+        .arg(if gpu_checks { "-ldeko3dd" } else { "-ldeko3d" })
+        .arg("-lSDL2").arg("-lz").arg("-lnx").arg("-lm");
     let out = link_cmd.output().map_err(|e| format!("link: {e}"))?;
     if !out.status.success() {
         return Err(format!("link failed:\n{}", String::from_utf8_lossy(&out.stderr)));
@@ -423,9 +374,9 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     // NACP + NRO
     let dist = root.join("dist");
     fs::create_dir_all(&dist).map_err(|e| format!("mkdir dist: {e}"))?;
-    let nacp = build_dir.join(format!("{target_name}.nacp"));
+    let nacp = build_dir.join(format!("{TARGET_NAME}.nacp"));
     run(Command::new(&tc.nacptool).args(["--create", APP_TITLE, APP_AUTHOR, APP_VERSION]).arg(&nacp))?;
-    let nro = dist.join(format!("{target_name}.nro"));
+    let nro = dist.join(format!("{TARGET_NAME}.nro"));
     let mut nro_cmd = Command::new(&tc.elf2nro);
     nro_cmd.arg(&elf).arg(&nro).arg(format!("--nacp={}", nacp.display()));
     let icon = tc.libnx.join("default_icon.jpg");
@@ -444,7 +395,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
 
 /// Name, commit and UTC time, e.g. `bdd3-nx-1a82d15+-20261227-143000`; `+` marks
 /// uncommitted changes. Printed at the top of every log.
-fn build_id(root: &Path, name: &str) -> String {
+fn build_id(root: &Path) -> String {
     let git = |args: &[&str]| {
         Command::new("git").arg("-C").arg(root).args(args).output().ok()
             .filter(|o| o.status.success())
@@ -465,7 +416,7 @@ fn build_id(root: &Path, name: &str) -> String {
     let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
     let y = yoe + era * 400 + i64::from(m <= 2);
     format!(
-        "{name}-{commit}{}-{y:04}{m:02}{d:02}-{:02}{:02}{:02}",
+        "{TARGET_NAME}-{commit}{}-{y:04}{m:02}{d:02}-{:02}{:02}{:02}",
         if changed { "+" } else { "" }, s / 3600, s / 60 % 60, s % 60
     )
 }
@@ -674,6 +625,10 @@ fn cmd_test(args: &[String]) -> Result<(), String> {
         out.display()
     );
     if finished { Ok(()) } else { Err(format!("{name} did not reach NXTEST_DONE")) }
+}
+
+fn object_path(obj_dir: &Path, source: &Path) -> PathBuf {
+    obj_dir.join(source.file_stem().unwrap()).with_extension("o")
 }
 
 /// True when `obj` is newer than every file listed in its gcc dependency file.

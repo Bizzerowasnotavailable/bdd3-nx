@@ -278,33 +278,8 @@ void	Host_FindMaxClients (void)
 
 // 1. System/Standard
 #include <zlib.h>
-#include <curl/curl.h>
 
 // 2. Audio codecs
-#ifdef USE_CODEC_FLAC
-#include <FLAC/format.h>
-#endif
-
-#ifdef USE_CODEC_MIKMOD
-#include <mikmod.h>
-#endif
-
-#ifdef USE_CODEC_OPUS
-#include <opus/opus_defines.h>
-#include <opus/opusfile.h>
-#endif
-
-#if defined(USE_CODEC_VORBIS) && !defined(__SWITCH__) // BDD3-NX: bundled stb_vorbis
-#include <vorbis/codec.h>
-#endif
-
-#ifdef USE_CODEC_XMP
-#include <xmp.h>
-#endif
-
-#ifdef USE_CODEC_MP3
-#include <mad.h>
-#endif
 
 void Host_Version_f(void)
 {
@@ -340,65 +315,13 @@ void Host_Version_f(void)
 
 	// Core libraries
 	Con_Printf("%-24s %s\n", "zlib", zlibVersion());
-#ifdef LIBCURL_VERSION
-	Con_Printf("%-24s %s\n", "libcurl", LIBCURL_VERSION);
-#endif
 
 	// Audio codec libraries
-#ifdef USE_CODEC_FLAC
-	Con_Printf("%-24s %s\n", "libFLAC", FLAC__VERSION_STRING);
-#endif
 
-#ifdef USE_CODEC_OPUS
-	{
-		const char* opus_ver = opus_get_version_string();
-		const char* version = strstr(opus_ver, "libopus ");
-		Con_Printf("%-24s %s\n", "libopus", version ? version + 8 : opus_ver);
-#define LIBOPUSFILE_VERSION "0.10" // hard coded
-		Con_Printf("%-24s %s\n", "libopusfile", LIBOPUSFILE_VERSION);
-	}
-#endif
-
-#if defined(USE_CODEC_OPUS) || defined(USE_CODEC_VORBIS) // these use ogg
 #define LIBOGG_VERSION "1.3.3" // hard coded
 	Con_Printf("%-24s %s\n", "libogg", LIBOGG_VERSION);
-#endif
-
-#if defined(USE_CODEC_VORBIS) && !defined(__SWITCH__)
-	{
-		const char* vorbis_ver = vorbis_version_string();
-		const char* version = strstr(vorbis_ver, "libVorbis ");
-		if (version) {
-			Con_Printf("%-24s %s\n", "libvorbis", version + 10);
-			Con_Printf("%-24s %s\n", "libvorbisfile", version + 10);
-		}
-	}
-#endif
-
-#ifdef USE_CODEC_MIKMOD
-	Con_Printf("%-24s %ld.%ld.%ld\n", "libmikmod",
-		LIBMIKMOD_VERSION_MAJOR,
-		LIBMIKMOD_VERSION_MINOR,
-		LIBMIKMOD_REVISION);
-#endif
-
-#ifdef USE_CODEC_XMP
-	Con_Printf("%-24s %s\n", "libxmp", XMP_VERSION);
-#endif
 
 	// MP3 libraries
-#ifdef USE_CODEC_MP3
-	if (MAD_VERSION_MINOR) {
-		Con_Printf("%-24s %d.%d.%d%s\n", "libmad",
-			MAD_VERSION_MAJOR,
-			MAD_VERSION_MINOR,
-			MAD_VERSION_PATCH,
-			MAD_VERSION_EXTRA);
-	}
-	else {
-		Con_Printf("%-24s %s\n", "libmpg123", "1.22.4");
-	}
-#endif
 
 	Con_Printf("\n");
 }
@@ -1301,15 +1224,6 @@ VID_SetWindowTitle(title);
 	}
 }
 
-//used for cl.qcvm.GetModel (so ssqc+csqc can share builtins)
-qmodel_t *CL_ModelForIndex(int index)
-{
-	if (index < 0 || index >= MAX_MODELS)
-		return NULL;
-	return cl.model_precache[index];
-}
-
-
 static void CL_LoadCSProgs(void)
 {
 	qboolean fullcsqc = false;
@@ -1700,9 +1614,7 @@ void Host_Init (void)
 		M_Init(); // woods move this up for tab complete system #iwtabcomplete
 	}
 
-#ifdef __SWITCH__
 	Cmd_AddCommand ("bdd3_buttons", BDD3_BindButtons_f);
-#endif
 	BDD3_InitLanguage (); // BDD3: replaces LOC_Init, which only knows English
 
 	Hunk_AllocName (0, "-HOST_HUNKLEVEL-");
@@ -1730,9 +1642,7 @@ void Host_Init (void)
 	// johnfitz -- in case the vid mode was locked during vid_init, we can unlock it now.
 		// note: two leading newlines because the command buffer swallows one of them.
 		Cbuf_AddText ("\n\nvid_unlock\n");
-#ifdef __SWITCH__
 		Cbuf_AddText ("bdd3_buttons\n"); // BDD3-NX: after the configs
-#endif
 		Cbuf_AddText("namebk\n"); // woods #smartafk lets run a backup name check for AFK leftovers (crash/force quit)
 		Cbuf_AddText("startup\n"); // woods #onload
 	}

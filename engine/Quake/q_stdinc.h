@@ -32,9 +32,7 @@
 #include <sys/types.h>
 #include <stddef.h>
 #include <limits.h>
-#ifndef _WIN32 /* others we support without sys/param.h? */
 #include <sys/param.h>
-#endif
 
 #include <stdio.h>
 
@@ -53,13 +51,7 @@
    FIXME: Properly replace certain short and int usage
 	  with int16_t and int32_t.
  */
-#if defined(_MSC_VER) && (_MSC_VER < 1600)
-/* MS Visual Studio provides stdint.h only starting with
- * version 2010.  Even in VS2010, there is no inttypes.h.. */
-#include "msinttypes/stdint.h"
-#else
 #include <stdint.h>
-#endif
 
 #include <stdlib.h>
 #include <stdarg.h>
@@ -183,11 +175,7 @@ typedef mat_t mat4_t[4*4];	//this is bad form, to have an array typedef, as it w
 /* equivalent values? */
 #if defined(MAXPATHLEN)
 #define PATH_MAX	MAXPATHLEN
-#elif defined(_WIN32) && defined(_MAX_PATH)
-#define PATH_MAX	_MAX_PATH
-#elif defined(_WIN32) && defined(MAX_PATH)
-#define PATH_MAX	MAX_PATH
-#else /* fallback */
+#else
 #define PATH_MAX	1024
 #endif
 #endif	/* PATH_MAX */
@@ -197,9 +185,6 @@ typedef mat_t mat4_t[4*4];	//this is bad form, to have an array typedef, as it w
 /*==========================================================================*/
 
 /* missing types: */
-#if defined(_MSC_VER)
-typedef ptrdiff_t	ssize_t;
-#endif
 
 /*==========================================================================*/
 
@@ -231,18 +216,12 @@ typedef ptrdiff_t	ssize_t;
 
 #if defined(__GNUC__)
 #define FUNC_NORETURN	__attribute__((__noreturn__))
-#elif defined(_MSC_VER) && (_MSC_VER >= 1200)
-#define FUNC_NORETURN		__declspec(noreturn)
-#elif defined(__WATCOMC__)
-#define FUNC_NORETURN /* use the 'aborts' aux pragma */
 #else
 #define FUNC_NORETURN
 #endif
 
 #if defined(__GNUC__) && ((__GNUC__ > 3) || (__GNUC__ == 3 && __GNUC_MINOR__ >= 1))
 #define FUNC_NOINLINE	__attribute__((__noinline__))
-#elif defined(_MSC_VER) && (_MSC_VER >= 1300)
-#define FUNC_NOINLINE		__declspec(noinline)
 #else
 #define FUNC_NOINLINE
 #endif
@@ -252,10 +231,6 @@ typedef ptrdiff_t	ssize_t;
 #else
 #define FUNC_NOCLONE
 #endif
-
-#if defined(_MSC_VER) && !defined(__cplusplus)
-#define inline __inline
-#endif	/* _MSC_VER */
 
 /*==========================================================================*/
 

@@ -38,11 +38,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <time.h>
 #include <limits.h>
 
-#if defined(SDL_FRAMEWORK) || defined(NO_SDL_CONFIG)
 #include <SDL2/SDL.h>
-#else
-#include "SDL.h"
-#endif
 
 qboolean		isDedicated;
 cvar_t		sys_throttle = {"sys_throttle", "0.02", CVAR_ARCHIVE};
@@ -354,15 +350,4 @@ void Sys_SendKeyEvents (void)
 		Sys_Quit ();
 	IN_Commands();		//ericw -- allow joysticks to add keys so they can be used to confirm SCR_ModalMessage
 	IN_SendKeyEvents();
-}
-
-void Sys_ActivateKeyFilter (qboolean active)
-{
-	/* Text input filtering only matters for the Windows/Linux SDL text path. */
-	(void)active;
-}
-
-void Sys_Image_BGRA_To_Clipboard(byte* bmbits, int width, int height, int size)
-{
-	(void)bmbits; (void)width; (void)height; (void)size;
 }

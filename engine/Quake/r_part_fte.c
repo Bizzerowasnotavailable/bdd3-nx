@@ -32,10 +32,6 @@ The engine has a few builtins.
 #define USE_DECALS
 #define Con_Printf Con_SafePrintf
 
-#ifdef GLQUAKE
-#include "glquake.h"//hack
-#endif
-
 extern cvar_t r_drawflame; // woods #drawflame
 extern int grenadecache; // woods #r2g
 
@@ -237,21 +233,6 @@ typedef struct {
 	float scale;
 	float rotation;
 } ramp_t;
-#if UNSUPPORTED
-typedef struct {
-	char name[MAX_QPATH];
-	qmodel_t *model;
-	float framestart;
-	float framecount;
-	float framerate;
-	float alpha;
-	float scalemin, scalemax;
-	int skin;
-	int traileffect;
-	unsigned int rflags;
-#define RF_USEORIENTATION Q2RF_CUSTOMSKIN	//private flag
-} partmodels_t;
-#endif
 typedef struct {
 	char name[MAX_QPATH];
 	float vol;
@@ -265,11 +246,6 @@ typedef struct part_type_s {
 	char name[MAX_QPATH];
 	char config[MAX_QPATH];
 	char texname[MAX_QPATH];
-
-#if UNSUPPORTED
-	int nummodels;
-	partmodels_t *models;
-#endif
 
 	int numsounds;
 	partsounds_t *sounds;
@@ -364,10 +340,6 @@ typedef struct part_type_s {
 	vec3_t dl_scales;
 	//PT_NODLSHADOW
 	int dl_cubemapnum;
-#if UNSUPPORTED
-	vec3_t stain_rgb;
-	float stain_radius;
-#endif
 
 	enum {RAMP_NONE, RAMP_DELTA, RAMP_NEAREST, RAMP_LERP} rampmode;
 	int rampindexes;
@@ -450,9 +422,6 @@ static void FinishParticleType(part_type_t *ptype);
 static void R_ParticleDesc_Callback(struct cvar_s *var);
 static cvar_t r_bouncysparks = {"r_bouncysparks", "1"};
 static cvar_t r_part_rain = {"r_part_rain", "1"};
-#if UNSUPPORTED
-static cvar_t r_bloodstains = {"r_bloodstains", "1"};
-#endif
 static cvar_t r_decal_noperpendicular = {"r_decal_noperpendicular", "1"};
 cvar_t r_particledesc = {"r_particledesc", "classic", CVAR_ARCHIVE};
 static cvar_t r_part_rain_quantity = {"r_part_rain_quantity", "1"};
@@ -1062,13 +1031,6 @@ static void PScript_RetintEffect(part_type_t *to, part_type_t *from, const char 
 	q_strlcpy(to->config, config, sizeof(to->config));
 
 	//make sure 'to' has its own copy of any lists, so that we don't have issues when freeing this memory again.
-#if UNSUPPORTED
-	if (to->models)
-	{
-		to->models = Z_Malloc(to->nummodels * sizeof(*to->models));
-		memcpy(to->models, from->models, to->nummodels * sizeof(*to->models));
-	}
-#endif
 	if (to->sounds)
 	{
 		to->sounds = Z_Malloc(to->numsounds * sizeof(*to->sounds));
@@ -1218,10 +1180,6 @@ static int CheckAssosiation(const char *config, const char *name, int from)
 
 static void P_LoadTexture(part_type_t *ptype, qboolean warn)
 {
-#if UNSUPPORTED
-	for (i = 0; i < ptype->nummodels; i++)
-		ptype->models[i].model = NULL;
-#endif
 
 	if (*ptype->texname)
 	{
@@ -1452,10 +1410,6 @@ static void P_ResetToDefaults(part_type_t *ptype)
 	//free uneeded info
 	if (ptype->ramp)
 		Z_Free(ptype->ramp);
-#if UNSUPPORTED
-	if (ptype->models)
-		Z_Free(ptype->models);
-#endif
 	if (ptype->sounds)
 		Z_Free(ptype->sounds);
 
@@ -1695,21 +1649,10 @@ skipread:
 		value = Cmd_Argv(1);
 
 		// TODO: switch this mess to some sort of binary tree to increase parse speed
-#if UNSUPPORTED
-		if (!strcmp(var, "if"))
-		{
-			//cheesy way to handle if statements inside particle configs.
-			Cmd_if_f();
-		}
-		else
-#endif
 			if (!strcmp(var, "shader"))
 		{
 			q_strlcpy(ptype->texname, ptype->name, sizeof(ptype->texname));
 
-#if UNSUPPORTED
-			Con_DPrintf("%s.%s: shaders are not supported in this build\n", ptype->config, ptype->name);
-#endif
 			buf = PScript_ReadLine(line, sizeof(line), context, filesize, &offset);
 			if (!buf)
 				continue;
@@ -1743,9 +1686,6 @@ skipread:
 					str[slen++] = '\n';
 				}
 				str[slen] = 0;
-#if UNSUPPORTED
-				R_RegisterShader(ptype->texname, SUF_NONE, str);
-#endif
 				Z_Free(str);
 			}
 			else
@@ -1895,13 +1835,11 @@ skipread:
 			ptype->alpha = atof(value);
 		else if (!strcmp(var, "alpharand"))
 			ptype->alpharand = atof(value);
-#ifndef NOLEGACY
 		else if (!strcmp(var, "alphachange"))
 		{
 			Con_DPrintf("%s.%s: alphachange is deprecated, use alphadelta\n", ptype->config, ptype->name);
 			ptype->alphachange = atof(value);
 		}
-#endif
 		else if (!strcmp(var, "alphadelta"))
 		{
 			ptype->alphachange = atof(value);
@@ -1922,13 +1860,11 @@ skipread:
 				ptype->randdie = mx-mn;
 			}
 		}
-#ifndef NOLEGACY
 		else if (!strcmp(var, "diesubrand"))
 		{
 			Con_DPrintf("%s.%s: diesubrand is deprecated, use die with two arguments\n", ptype->config, ptype->name);
 			ptype->randdie = atof(value);
 		}
-#endif
 
 		else if (!strcmp(var, "randomvel"))
 		{	//shortcut for velwrand (and velbias for z bias)
@@ -2074,94 +2010,7 @@ parsefluid:
 		}
 		else if (!strcmp(var, "model"))
 		{
-#if UNSUPPORTED
-			partmodels_t *mod;
-			char *e;
-
-			ptype->models = Z_Realloc(ptype->models, sizeof(partmodels_t)*(ptype->nummodels+1));
-			q_strlcpy(ptype->models[ptype->nummodels].name, Cmd_Argv(1), sizeof(ptype->models[ptype->nummodels].name));
-			mod = &ptype->models[ptype->nummodels++];
-
-			mod->framestart = 0;
-			mod->framecount = 1;
-			mod->framerate = 10;
-			mod->alpha = 1;
-			mod->skin = 0;
-			mod->traileffect = P_INVALID;
-			mod->rflags = RF_NOSHADOW;
-			mod->scalemin = mod->scalemax = 1;
-
-			strtoul(Cmd_Argv(2), &e, 0);
-			while(*e == ' ' || *e == '\t')
-				e++;
-			if (*e)
-			{
-				int p;
-				for(p = 2; p < Cmd_Argc(); p++)
-				{
-					e = Cmd_Argv(p);
-
-					if (!q_strncasecmp(e, "frame=", 6))
-					{
-						mod->framestart = atof(e+6);
-						mod->framecount = 1;
-					}
-					else if (!q_strncasecmp(e, "framestart=", 11))
-						mod->framestart = atof(e+11);
-					else if (!q_strncasecmp(e, "framecount=", 11))
-						mod->framecount = atof(e+11);
-					else if (!q_strncasecmp(e, "frameend=", 9))	//misnomer.
-						mod->framecount = atof(e+9);
-					else if (!q_strncasecmp(e, "frames=", 7))
-						mod->framecount = atof(e+7);
-					else if (!q_strncasecmp(e, "framerate=", 10))
-						mod->framerate = atof(e+10);
-					else if (!q_strncasecmp(e, "skin=", 5))
-						mod->skin = atoi(e+5);
-					else if (!q_strncasecmp(e, "alpha=", 6))
-						mod->alpha = atof(e+6);
-					else if (!q_strncasecmp(e, "scalemin=", 9))
-						mod->scalemin = atof(e+9);
-					else if (!q_strncasecmp(e, "scalemax=", 9))
-						mod->scalemax = atof(e+9);
-					else if (!q_strncasecmp(e, "trail=", 6))
-					{
-						mod->traileffect = P_AllocateParticleType(config, e+6);//careful - this can realloc all the particle types
-						ptype = &part_type[pnum];
-					}
-					else if (!q_strncasecmp(e, "orient", 6))
-						mod->rflags |= RF_USEORIENTATION;	//use the dir to orient the model, instead of always facing up.
-					else if (!q_strncasecmp(e, "additive", 8))
-						mod->rflags |= RF_ADDITIVE;			//additive blend
-					else if (!q_strncasecmp(e, "transparent", 11))
-						mod->rflags |= RF_TRANSLUCENT;		//force blend
-					else if (!q_strncasecmp(e, "fullbright", 10))
-						mod->rflags |= Q2RF_FULLBRIGHT;		//fullbright, woo
-					else if (!q_strncasecmp(e, "shadow", 6))
-						mod->rflags &= ~RF_NOSHADOW;		//clear noshadow
-					else if (!q_strncasecmp(e, "noshadow", 8))
-						mod->rflags |= RF_NOSHADOW;			//set noshadow (cos... you know...)
-					else
-						Con_Printf("Bad named argument: %s\n", e);
-				}
-			}
-			else
-			{
-				mod->framestart = atof(Cmd_Argv(2));
-				mod->framecount = atof(Cmd_Argv(3));
-				mod->framerate = atof(Cmd_Argv(4));
-				mod->alpha = atof(Cmd_Argv(5));
-				if (*Cmd_Argv(6))
-				{
-					mod->traileffect = P_AllocateParticleType(config, Cmd_Argv(6));//careful - this can realloc all the particle types
-					ptype = &part_type[pnum];
-				}
-				else
-					mod->traileffect = P_INVALID;
-			}
-#else
 			Con_DPrintf("%s.%s: model particles are not supported in this build\n", ptype->config, ptype->name);
-#endif
 		}
 		else if (!strcmp(var, "sound"))
 		{
@@ -2409,10 +2258,8 @@ parsefluid:
 			else if (!strcmp(value, "syncfield"))
 			{
 				ptype->spawnmode = SM_FIELD;
-#ifndef NOLEGACY
 				ptype->spawnparam1 = 16;
 				ptype->spawnparam2 = 0;
-#endif
 			}
 			else if (!strcmp(value, "distball"))
 				ptype->spawnmode = SM_DISTBALL;
@@ -2465,14 +2312,12 @@ parsefluid:
 			ptype->looks.type = PT_CDECAL;
 			settype = true;
 		}
-#ifndef NOLEGACY
 		else if (!strcmp(var, "isbeam"))
 		{
 			Con_DPrintf("%s.%s: isbeam is deprecated, use type beam\n", ptype->config, ptype->name);
 			ptype->looks.type = PT_BEAM;
 			settype = true;
 		}
-#endif
 		else if (!strcmp(var, "spawntime"))
 			ptype->spawntime = atof(value);
 		else if (!strcmp(var, "spawnchance"))
@@ -2510,7 +2355,6 @@ parsefluid:
 		else if (!strcmp(var, "emitstart"))
 			ptype->emitstart = atof(value);
 
-#ifndef NOLEGACY
 		// old names
 		else if (!strcmp(var, "areaspread"))
 		{
@@ -2532,7 +2376,6 @@ parsefluid:
 			Con_DPrintf("%s.%s: offsetspreadvert is deprecated, use spawnvel\n", ptype->config, ptype->name);
 			ptype->spawnvelvert  = atof(value);
 		}
-#endif
 
 		// current names
 		else if (!strcmp(var, "spawnorg"))
@@ -2550,7 +2393,6 @@ parsefluid:
 				ptype->spawnvelvert = atof(Cmd_Argv(2));
 		}
 
-#ifndef NOLEGACY
 		// spawn mode param fields
 		else if (!strcmp(var, "spawnparam1"))
 		{
@@ -2569,19 +2411,16 @@ parsefluid:
 			ptype->orgbias[2] = atof(value);
 			Con_DPrintf("%s.%s: up is deprecated, use orgbias 0 0 Z\n", ptype->config, ptype->name);
 		}
-#endif
 
 		else if (!strcmp(var, "rampmode"))
 		{
 			if (!strcmp(value, "none"))
 				ptype->rampmode = RAMP_NONE;
-#ifndef NOLEGACY
 			else if (!strcmp(value, "absolute"))
 			{
 				Con_DPrintf("%s.%s: 'rampmode absolute' is deprecated, use 'rampmode nearest'\n", ptype->config, ptype->name);
 				ptype->rampmode = RAMP_NEAREST;
 			}
-#endif
 			else if (!strcmp(value, "nearest"))
 				ptype->rampmode = RAMP_NEAREST;
 			else if (!strcmp(value, "lerp"))	//don't use the name 'linear'. ramps are there to avoid linear...
@@ -2678,11 +2517,7 @@ parsefluid:
 		}
 		else if (!strcmp(var, "viewspace"))
 		{
-#if UNSUPPORTED
-			ptype->viewspacefrac = (Cmd_Argc()>1)?atof(value):1;
-#else
 			Con_DPrintf("%s.%s: viewspace particles are not supported in this build\n", ptype->config, ptype->name);
-#endif
 		}
 		else if (!strcmp(var, "perframe"))
 			ptype->flags |= PT_INVFRAMETIME;
@@ -2735,14 +2570,7 @@ parsefluid:
 		}
 		else if (!strcmp(var, "spawnstain"))
 		{
-#if UNSUPPORTED
-			ptype->stain_radius = atof(value);
-			ptype->stain_rgb[0] = atof(Cmd_Argv(2));
-			ptype->stain_rgb[1] = atof(Cmd_Argv(3));
-			ptype->stain_rgb[2] = atof(Cmd_Argv(4));
-#else
 			Con_DPrintf("%s.%s: spawnstain is not supported in this build\n", ptype->config, ptype->name);
-#endif
 		}
 		else if (Cmd_Argc())
 			Con_DPrintf("%s.%s: %s is not a recognised particle type field\n", ptype->config, ptype->name, var);
@@ -2787,7 +2615,6 @@ parsefluid:
 	goto nexteffect;
 }
 
-#if 1//_DEBUG
 // R_BeamInfo_f - debug junk
 static void P_BeamInfo_f (void)
 {
@@ -2899,7 +2726,6 @@ static void P_PartInfo_f (void)
 	if (totald != runningd)
 		Con_Printf("%i decals unaccounted for\n", totald - runningd);
 }
-#endif
 
 static void FinishParticleType(part_type_t *ptype)
 {
@@ -3399,7 +3225,6 @@ static void P_ImportEffectInfo(const char *config, char *line, qboolean part_par
 			ptype->dl_corona_intensity = atof(arg[1])*0.25;	//dp scales them by 0.25
 			ptype->dl_corona_scale = atof(arg[2]);
 		}
-#if 1
 		else if (!strcmp(arg[0], "staincolor") && args == 3)	//stainmaps multiplier
 			Con_DPrintf2("Particle effect token %s not supported\n", arg[0]);
 		else if (!strcmp(arg[0], "stainalpha") && args == 3)	//affects stainmaps AND stain-decals.
@@ -3410,7 +3235,6 @@ static void P_ImportEffectInfo(const char *config, char *line, qboolean part_par
 			Con_DPrintf2("Particle effect token %s not supported\n", arg[0]);
 		else if (!strcmp(arg[0], "stainless") && args == 2)
 			Con_DPrintf2("Particle effect token %s not supported\n", arg[0]);
-#endif
 		else if (!strcmp(arg[0], "rotate") && args == 5)
 		{
 			ptype->rotationstartmin		= atof(arg[1]);
@@ -3474,9 +3298,6 @@ void PScript_InitParticles (void)
 {
 	Cvar_RegisterVariable(&r_bouncysparks);
 	Cvar_RegisterVariable(&r_part_rain);
-#if UNSUPPORTED
-	Cvar_RegisterVariable(&r_bloodstains);
-#endif
 	Cvar_RegisterVariable(&r_decal_noperpendicular);
 	Cvar_RegisterVariable(&r_particledesc);
 	Cvar_SetCompletion (&r_particledesc, &Particles_Completion_f); // woods #particlelist
@@ -3541,10 +3362,6 @@ void PScript_Shutdown (void)
 	while (numparticletypes > 0)
 	{
 		numparticletypes--;
-#if UNSUPPORTED
-		if (part_type[numparticletypes].models)
-			Z_Free(part_type[numparticletypes].models);
-#endif
 		if (part_type[numparticletypes].sounds)
 			Z_Free(part_type[numparticletypes].sounds);
 		if (part_type[numparticletypes].ramp)
@@ -3782,16 +3599,6 @@ static qboolean P_LoadParticleSet(char *name, qboolean implicit, qboolean showwa
 
 	if (!strcmp(name, "classic"))
 	{
-#ifdef PSET_CLASSIC
-		if (fallback)
-			fallback->ShutdownParticles();
-		fallback = &pe_classic;
-		if (fallback)
-		{
-			fallback->InitParticles();
-			fallback->ClearParticles();
-		}
-#endif
 		return true;
 	}
 
@@ -4119,291 +3926,8 @@ static vec2_t	avelocities[NUMVERTEXNORMALS];
 // float	timescale = 0.01;
 
 
-#if UNSUPPORTED
-static void PScript_ApplyOrgVel(vec3_t oorg, vec3_t ovel, vec3_t eforg, vec3_t axis[3], int pno, int pmax, part_type_t *ptype)
-{
-	vec3_t ofsvec, arsvec;
-
-	float k,l,m;
-	int spawnspc, i=pno, j;
-
-
-	l=0;
-	j=0;
-	k=0;
-	m=0;
-
-	spawnspc = 8;
-	switch (ptype->spawnmode)
-	{
-	case SM_UNICIRCLE:
-		m = pmax;
-		if (ptype->looks.type == PT_BEAM)
-			m--;
-
-		if (m < 1)
-			m = 0;
-		else
-			m = (M_PI*2)/m;
-
-		if (ptype->spawnparam1) /* use for weird shape hacks */
-			m *= ptype->spawnparam1;
-		break;
-	case SM_TELEBOX:
-		spawnspc = 4;
-		l = -ptype->areaspreadvert;
-	case SM_LAVASPLASH:
-		j = k = -ptype->areaspread;
-		if (ptype->spawnparam1)
-			m = ptype->spawnparam1;
-		else
-			m = 0.55752; /* default weird number for tele/lavasplash used in vanilla Q1 */
-
-		if (ptype->spawnparam2)
-			spawnspc = (int)ptype->spawnparam2;
-		break;
-	case SM_FIELD:
-		if (!avelocities[0][0])
-		{
-			for (j=0 ; j<NUMVERTEXNORMALS ; j++)
-			{
-				avelocities[j][0] = (rand()&255) * 0.01;
-				avelocities[j][1] = (rand()&255) * 0.01;
-			}
-		}
-
-		j = pno%NUMVERTEXNORMALS;
-		m = pno/NUMVERTEXNORMALS;
-		break;
-	default:	//others don't need intitialisation
-		break;
-	}
-
-
-	ovel[0] = 0;
-	ovel[1] = 0;
-	ovel[2] = 0;
-
-	// handle spawn modes (org/vel)
-	switch (ptype->spawnmode)
-	{
-	case SM_BOX:
-		ofsvec[0] = crandom();
-		ofsvec[1] = crandom();
-		ofsvec[2] = crandom();
-
-		arsvec[0] = ofsvec[0]*ptype->areaspread;
-		arsvec[1] = ofsvec[1]*ptype->areaspread;
-		arsvec[2] = ofsvec[2]*ptype->areaspreadvert;
-		break;
-	case SM_TELEBOX:
-		ofsvec[0] = k;
-		ofsvec[1] = j;
-		ofsvec[2] = l+4;
-		VectorNormalize(ofsvec);
-		VectorScale(ofsvec, 1.0-(frandom())*m, ofsvec);
-
-		// org is just like the original
-		arsvec[0] = j + (rand()%spawnspc);
-		arsvec[1] = k + (rand()%spawnspc);
-		arsvec[2] = l + (rand()%spawnspc);
-
-		// advance telebox loop
-		j += spawnspc;
-		if (j >= ptype->areaspread)
-		{
-			j = -ptype->areaspread;
-			k += spawnspc;
-			if (k >= ptype->areaspread)
-			{
-				k = -ptype->areaspread;
-				l += spawnspc;
-				if (l >= ptype->areaspreadvert)
-					l = -ptype->areaspreadvert;
-			}
-		}
-		break;
-	case SM_LAVASPLASH:
-		// calc directions, org with temp vector
-		ofsvec[0] = k + (rand()%spawnspc);
-		ofsvec[1] = j + (rand()%spawnspc);
-		ofsvec[2] = 256;
-
-		arsvec[0] = ofsvec[0];
-		arsvec[1] = ofsvec[1];
-		arsvec[2] = frandom()*ptype->areaspreadvert;
-
-		VectorNormalize(ofsvec);
-		VectorScale(ofsvec, 1.0-(frandom())*m, ofsvec);
-
-		// advance splash loop
-		j += spawnspc;
-		if (j >= ptype->areaspread)
-		{
-			j = -ptype->areaspread;
-			k += spawnspc;
-			if (k >= ptype->areaspread)
-				k = -ptype->areaspread;
-		}
-		break;
-	case SM_UNICIRCLE:
-		ofsvec[0] = cos(m*i);
-		ofsvec[1] = sin(m*i);
-		ofsvec[2] = 0;
-		VectorScale(ofsvec, ptype->areaspread, arsvec);
-		break;
-	case SM_FIELD:
-		arsvec[0] = (cl.time * avelocities[i][0]) + m;
-		arsvec[1] = (cl.time * avelocities[i][1]) + m;
-		arsvec[2] = cos(arsvec[1]);
-
-		ofsvec[0] = arsvec[2]*cos(arsvec[0]);
-		ofsvec[1] = arsvec[2]*sin(arsvec[0]);
-		ofsvec[2] = -sin(arsvec[1]);
-
-//		arsvec[0] = r_avertexnormals[j][0]*ptype->areaspread + ofsvec[0]*BEAMLENGTH;
-//		arsvec[1] = r_avertexnormals[j][1]*ptype->areaspread + ofsvec[1]*BEAMLENGTH;
-//		arsvec[2] = r_avertexnormals[j][2]*ptype->areaspreadvert + ofsvec[2]*BEAMLENGTH;
-
-		l = ptype->spawnparam2 * sin(cl.time+j+m);
-		arsvec[0] = r_avertexnormals[j][0]*(ptype->areaspread+l) + ofsvec[0]*ptype->spawnparam1;
-		arsvec[1] = r_avertexnormals[j][1]*(ptype->areaspread+l) + ofsvec[1]*ptype->spawnparam1;
-		arsvec[2] = r_avertexnormals[j][2]*(ptype->areaspreadvert+l) + ofsvec[2]*ptype->spawnparam1;
-
-		VectorNormalize(ofsvec);
-
-		j++;
-		if (j >= NUMVERTEXNORMALS)
-		{
-			j = 0;
-			m += 0.1762891; // some BS number to try to "randomize" things
-		}
-		break;
-	case SM_DISTBALL:
-		{
-			float rdist;
-
-			rdist = ptype->spawnparam2 - crandom()*(1-(crandom() * ptype->spawnparam1));
-
-			// this is a strange spawntype, which is based on the fact that
-			// crandom()*crandom() provides something similar to an exponential
-			// probability curve
-			ofsvec[0] = hrandom();
-			ofsvec[1] = hrandom();
-			if (ptype->areaspreadvert)
-				ofsvec[2] = hrandom();
-			else
-				ofsvec[2] = 0;
-
-			VectorNormalize(ofsvec);
-			VectorScale(ofsvec, rdist, ofsvec);
-
-			arsvec[0] = ofsvec[0]*ptype->areaspread;
-			arsvec[1] = ofsvec[1]*ptype->areaspread;
-			arsvec[2] = ofsvec[2]*ptype->areaspreadvert;
-		}
-		break;
-	default: // SM_BALL, SM_CIRCLE
-		ofsvec[0] = hrandom();
-		ofsvec[1] = hrandom();
-		if (ptype->areaspreadvert)
-			ofsvec[2] = hrandom();
-		else
-			ofsvec[2] = 0;
-
-		VectorNormalize(ofsvec);
-		if (ptype->spawnmode != SM_CIRCLE)
-			VectorScale(ofsvec, frandom(), ofsvec);
-
-		arsvec[0] = ofsvec[0]*ptype->areaspread;
-		arsvec[1] = ofsvec[1]*ptype->areaspread;
-		arsvec[2] = ofsvec[2]*ptype->areaspreadvert;
-		break;
-	}
-
-	k = ptype->orgadd + frandom()*ptype->randomorgadd;
-	l = ptype->veladd + frandom()*ptype->randomveladd;
-
-#if 1
-	VectorMA(ovel, ofsvec[0]*ptype->spawnvel, axis[0], ovel);
-	VectorMA(ovel, ofsvec[1]*ptype->spawnvel, axis[1], ovel);
-	VectorMA(ovel, l+ofsvec[2]*ptype->spawnvelvert, axis[2], ovel);
-
-	VectorMA(eforg, arsvec[0], axis[0], oorg);
-	VectorMA(oorg, arsvec[1], axis[1], oorg);
-	VectorMA(oorg, k+arsvec[2], axis[2], oorg);
-#else
-	oorg[0] = eforg[0] + arsvec[0];
-	oorg[1] = eforg[1] + arsvec[1];
-	oorg[2] = eforg[2] + arsvec[2];
-
-	// apply arsvec+ofsvec
-	if (efdir)
-	{
-		ovel[0] += efdir[0]*l+ofsvec[0]*ptype->spawnvel;
-		ovel[1] += efdir[1]*l+ofsvec[1]*ptype->spawnvel;
-		ovel[2] += efdir[2]*l+ofsvec[2]*ptype->spawnvelvert;
-
-		oorg[0] += efdir[0]*k;
-		oorg[1] += efdir[1]*k;
-		oorg[2] += efdir[2]*k;
-	}
-	else
-	{//efdir is effectively up - '0 0 -1'
-		ovel[0] += ofsvec[0]*ptype->spawnvel;
-		ovel[1] += ofsvec[1]*ptype->spawnvel;
-		ovel[2] += ofsvec[2]*ptype->spawnvelvert - l;
-
-		oorg[2] -= k;
-	}
-#endif
-
-	if (ptype->flags & PT_WORLDSPACERAND)
-	{
-		do
-		{
-			ofsvec[0] = crand();
-			ofsvec[1] = crand();
-			ofsvec[2] = crand();
-		} while(DotProduct(ofsvec,ofsvec)>1);	//crap, but I'm trying to mimic dp
-		oorg[0] += ofsvec[0] * ptype->orgwrand[0];
-		oorg[1] += ofsvec[1] * ptype->orgwrand[1];
-		oorg[2] += ofsvec[2] * ptype->orgwrand[2];
-		ovel[0] += ofsvec[0] * ptype->velwrand[0];
-		ovel[1] += ofsvec[1] * ptype->velwrand[1];
-		ovel[2] += ofsvec[2] * ptype->velwrand[2];
-		VectorAdd(ovel, ptype->velbias, ovel);
-	}
-
-	VectorAdd(oorg, ptype->orgbias, oorg);
-}
-#endif
-
 static void PScript_EffectSpawned(part_type_t *ptype, vec3_t org, vec3_t axis[3], int dlkey, float countscale)
 {
-#if UNSUPPORTED
-	if (ptype->nummodels)
-	{
-		int count = ptype->countextra + countscale*(ptype->count+ptype->countrand*frandom());
-		int i;
-		partmodels_t *mod;
-		if (!ptype->countextra && !ptype->count)
-			count = countscale;
-		for (i = 0; i < count; i++)
-		{
-			mod = &ptype->models[rand() % ptype->nummodels];
-			if (!mod->model)
-				mod->model = Mod_ForName(mod->name, false);
-			if (mod->model)
-			{
-				vec3_t morg, mdir;
-				float scale = frandom() * (mod->scalemax-mod->scalemin) + mod->scalemin;
-				PScript_ApplyOrgVel(morg, mdir, org, axis, i, count, ptype);
-				CL_SpawnSpriteEffect(morg, mdir, (mod->rflags&RF_USEORIENTATION)?axis[2]:NULL, mod->model, mod->framestart, mod->framecount, mod->framerate?mod->framerate:10, mod->alpha?mod->alpha:1, scale, ptype->rotationmin*180/M_PI, ptype->gravity, mod->traileffect, mod->rflags & ~RF_USEORIENTATION, mod->skin);
-			}
-		}
-	}
-#endif
 	if (ptype->dl_radius[0] || ptype->dl_radius[1])// && r_rocketlight.value)
 	{
 		float radius;
@@ -4419,7 +3943,6 @@ static void PScript_EffectSpawned(part_type_t *ptype, vec3_t org, vec3_t axis[3]
 		}
 		radius = ptype->dl_radius[0] + (r_lightflicker.value?((flicker + dlkey*2000)&0xffff)*(1.0f/0xffff):0.5)*ptype->dl_radius[1];
 
-#if 1 //qs
 		dl = CL_AllocDlight (dlkey);
 		VectorCopy (org,  dl->origin);
 		dl->radius = radius;
@@ -4429,24 +3952,6 @@ static void PScript_EffectSpawned(part_type_t *ptype, vec3_t org, vec3_t axis[3]
 		VectorCopy(ptype->dl_rgb, dl->color);
 		//FIXME: no rgb decay
 		//FIXME: rtlights... *cough*
-#else //orig fte code
-		dl = CL_NewDlight(dlkey, org, radius, ptype->dl_time, ptype->dl_rgb[0], ptype->dl_rgb[1], ptype->dl_rgb[2]);
-		dl->channelfade[0]	= ptype->dl_decay[0];
-		dl->channelfade[1]	= ptype->dl_decay[1];
-		dl->channelfade[2]	= ptype->dl_decay[2];
-		dl->decay			= ptype->dl_decay[3];
-		dl->corona			= ptype->dl_corona_intensity;
-		dl->coronascale		= ptype->dl_corona_scale;
-#ifdef RTLIGHTS
-		dl->lightcolourscales[0] = ptype->dl_scales[0];
-		dl->lightcolourscales[1] = ptype->dl_scales[1];
-		dl->lightcolourscales[2] = ptype->dl_scales[2];
-#endif
-		if (ptype->flags & PT_NODLSHADOW)
-			dl->flags |= LFLAG_NOSHADOWS;
-		if (ptype->dl_cubemapnum)
-			Q_snprintfz(dl->cubemapname, sizeof(dl->cubemapname), "cubemaps/%i", ptype->dl_cubemapnum);
-#endif
 	}
 	if (ptype->numsounds)
 	{
@@ -4469,10 +3974,6 @@ static void PScript_EffectSpawned(part_type_t *ptype, vec3_t org, vec3_t axis[3]
 			}
 		}
 	}
-#if UNSUPPORTED
-	if (ptype->stain_radius)
-		Surf_AddStain(org, ptype->stain_rgb[0], ptype->stain_rgb[1], ptype->stain_rgb[2], ptype->stain_radius);
-#endif
 }
 
 #ifdef USE_DECALS
@@ -4745,15 +4246,9 @@ static void Q1BSP_Fragment_Surface (fragmentdecal_t *dec, msurface_t *surf)
 	vec3_t verts[MAXFRAGMENTVERTS];
 	glpoly_t *poly;
 
-#if 0
-	//fixme: proper shader-based rejection
-	//dec->surfflagmask;
-	//dec->surfflagmatch;
-#else
 	//water and sky should not get decals.
 	if (surf->flags & (SURF_DRAWSKY|SURF_DRAWTURB))
 		return;
-#endif
 
 	for (poly = surf->polys; poly; poly = poly->next)
 	{
@@ -5221,9 +4716,6 @@ int PScript_RunParticleEffectState (vec3_t org, vec3_t dir, float count, int typ
 			p->rgba[1] += p->org[1]*ptype->rgbrand[1] + ptype->rgbchange[1]*p->die;
 			p->rgba[2] += p->org[2]*ptype->rgbrand[2] + ptype->rgbchange[2]*p->die;
 
-#if 0
-			PScript_ApplyOrgVel(p->org, p->vel, org, axis, i, pcount, ptype);
-#else
 			p->vel[0] = 0;
 			p->vel[1] = 0;
 			p->vel[2] = 0;
@@ -5383,7 +4875,6 @@ int PScript_RunParticleEffectState (vec3_t org, vec3_t dir, float count, int typ
 			// apply arsvec+ofsvec
 			orgadd = ptype->orgadd + frandom()*ptype->randomorgadd;
 			veladd = ptype->veladd + frandom()*ptype->randomveladd;
-#if 1
 			if (dir)
 				veladd *= VectorLength(dir);
 			VectorMA(p->vel, ofsvec[0]*ptype->spawnvel, axis[0], p->vel);
@@ -5393,29 +4884,6 @@ int PScript_RunParticleEffectState (vec3_t org, vec3_t dir, float count, int typ
 			VectorMA(org, arsvec[0], axis[0], p->org);
 			VectorMA(p->org, arsvec[1], axis[1], p->org);
 			VectorMA(p->org, orgadd+arsvec[2], axis[2], p->org);
-#else
-			p->org[0] = org[0] + arsvec[0];
-			p->org[1] = org[1] + arsvec[1];
-			p->org[2] = org[2] + arsvec[2];
-			if (dir)
-			{
-				p->vel[0] += dir[0]*veladd+ofsvec[0]*ptype->spawnvel;
-				p->vel[1] += dir[1]*veladd+ofsvec[1]*ptype->spawnvel;
-				p->vel[2] += dir[2]*veladd+ofsvec[2]*ptype->spawnvelvert;
-
-				p->org[0] += dir[0]*orgadd;
-				p->org[1] += dir[1]*orgadd;
-				p->org[2] += dir[2]*orgadd;
-			}
-			else
-			{
-				p->vel[0] += ofsvec[0]*ptype->spawnvel;
-				p->vel[1] += ofsvec[1]*ptype->spawnvel;
-				p->vel[2] += ofsvec[2]*ptype->spawnvelvert - veladd;
-
-				p->org[2] -= orgadd;
-			}
-#endif
 			if (ptype->flags & PT_WORLDSPACERAND)
 			{
 				do
@@ -5433,7 +4901,6 @@ int PScript_RunParticleEffectState (vec3_t org, vec3_t dir, float count, int typ
 				VectorAdd(p->vel, ptype->velbias, p->vel);
 			}
 			VectorAdd(p->org, ptype->orgbias, p->org);
-#endif
 
 			p->die = particletime + ptype->die - p->die;
 
@@ -5585,215 +5052,6 @@ int PScript_RunParticleEffect (vec3_t org, vec3_t dir, int color, int count)
 	}
 	return false;
 }
-
-#if UNSUPPORTED
-//h2 stylie
-static void PScript_RunParticleEffect2 (vec3_t org, vec3_t dmin, vec3_t dmax, int color, int effect, int count)
-{
-	int			i, j;
-	float		num;
-	float invcount;
-	vec3_t	nvel;
-
-	int ptype = PScript_FindParticleType(va("pe2_%i_%i", effect, color));
-	if (!PART_VALID(ptype))
-	{
-		ptype = PScript_FindParticleType(va("pe2_%i", effect));
-		if (!PART_VALID(ptype))
-		{
-			/*if (fallback)
-			{
-				fallback->RunParticleEffect2(org, dmin, dmax, color, effect, count);
-				return;
-			}*/
-			ptype = pe_default;
-		}
-		if (!PART_VALID(ptype))
-			return;
-		part_type[ptype].colorindex = color;
-	}
-
-	invcount = 1/part_type[ptype].count; // using this to get R_RPET to always spawn 1
-	count = count * part_type[ptype].count;
-
-	for (i=0 ; i<count ; i++)
-	{
-		if (!free_particles)
-			return;
-
-		for (j=0 ; j<3 ; j++)
-		{
-			num = rand() / (float)RAND_MAX;
-			nvel[j] = dmin[j] + ((dmax[j] - dmin[j]) * num);
-		}
-		PScript_RunParticleEffectState(org, nvel, invcount, ptype, NULL);
-
-	}
-}
-
-/*
-===============
-P_RunParticleEffect3
-
-===============
-*/
-//h2 stylie
-static void PScript_RunParticleEffect3 (vec3_t org, vec3_t box, int color, int effect, int count)
-{
-	int			i, j;
-	vec3_t	nvel;
-	float		num;
-	float invcount;
-
-	int ptype = PScript_FindParticleType(va("pe3_%i_%i", effect, color));
-	if (!PART_VALID(ptype))
-	{
-		ptype = PScript_FindParticleType(va("pe3_%i", effect));
-		if (!PART_VALID(ptype))
-		{
-//			if (fallback)
-//			{
-//				fallback->RunParticleEffect3(org, box, color, effect, count);
-//				return;
-//			}
-			ptype = pe_default;
-		}
-		if (!PART_VALID(ptype))
-			return;
-		part_type[ptype].colorindex = color;
-	}
-
-	invcount = 1/part_type[ptype].count; // using this to get R_RPET to always spawn 1
-	count = count * part_type[ptype].count;
-
-	for (i=0 ; i<count ; i++)
-	{
-		if (!free_particles)
-			return;
-
-		for (j=0 ; j<3 ; j++)
-		{
-			num = rand() / (float)RAND_MAX;
-			nvel[j] = (box[j] * num * 2) - box[j];
-		}
-
-		PScript_RunParticleEffectState(org, nvel, invcount, ptype, NULL);
-	}
-}
-
-/*
-===============
-P_RunParticleEffect4
-
-===============
-*/
-//h2 stylie
-static void PScript_RunParticleEffect4 (vec3_t org, float radius, int color, int effect, int count)
-{
-	int			i, j;
-	vec3_t	nvel;
-	float		num;
-	float invcount;
-
-	int ptype = PScript_FindParticleType(va("pe4_%i_%i", effect, color));
-	if (!PART_VALID(ptype))
-	{
-		ptype = PScript_FindParticleType(va("pe4_%i", effect));
-		if (!PART_VALID(ptype))
-		{
-//			if (fallback)
-//			{
-//				fallback->RunParticleEffect4(org, radius, color, effect, count);
-//				return;
-//			}
-			ptype = pe_default;
-		}
-		if (!PART_VALID(ptype))
-			return;
-		part_type[ptype].colorindex = color;
-	}
-
-	invcount = 1/part_type[ptype].count; // using this to get R_RPET to always spawn 1
-	count = count * part_type[ptype].count;
-
-	for (i=0 ; i<count ; i++)
-	{
-		if (!free_particles)
-			return;
-
-		for (j=0 ; j<3 ; j++)
-		{
-			num = rand() / (float)RAND_MAX;
-			nvel[j] = (radius * num * 2) - radius;
-		}
-		PScript_RunParticleEffectState(org, nvel, invcount, ptype, NULL);
-	}
-}
-
-static void PScript_ParticleTrailIndex (vec3_t start, vec3_t end, int color, int crnd, trailstate_t **tsk)
-{
-	if (PART_VALID(pe_defaulttrail))
-	{
-		part_type[pe_defaulttrail].colorindex = color;
-		part_type[pe_defaulttrail].colorrand = crnd;
-		PScript_ParticleTrail(start, end, pe_defaulttrail, 0, NULL, tsk);
-	}
-}
-
-static void PScript_RunParticleEffectPalette (const char *nameprefix, vec3_t org, vec3_t dir, int color, int count)
-{
-	int ptype;
-
-	ptype = PScript_FindParticleType(va("%s_%i", nameprefix, color));
-	if (ptype != P_INVALID)
-		PScript_RunParticleEffectState(org, dir, count, ptype, NULL);
-	else
-	{
-		ptype = PScript_FindParticleType(nameprefix);
-		if (!PART_VALID(ptype))
-		{
-			part_type[ptype].colorindex = color;
-			PScript_RunParticleEffectState(org, dir, count, ptype, NULL);
-		}
-	}
-}
-
-static void PScript_RunParticleCube(int ptype, vec3_t minb, vec3_t maxb, vec3_t dir_min, vec3_t dir_max, float count, int colour, qboolean gravity, float jitter)
-{
-	vec3_t org;
-	int			i, j;
-	float		num;
-	float invcount;
-
-	if (!PART_VALID(ptype))
-		ptype = PScript_FindParticleType(va("te_cube%s_%i", gravity?"_g":"", colour));
-	if (!PART_VALID(ptype))
-	{
-		ptype = PScript_FindParticleType(va("te_cube%s", gravity?"_g":""));
-		if (!PART_VALID(ptype))
-			ptype = pe_default;
-		if (!PART_VALID(ptype))
-			return;
-		part_type[ptype].colorindex = colour;
-	}
-
-	invcount = 1/part_type[ptype].count; // using this to get R_RPET to always spawn 1
-	count = count * part_type[ptype].count;
-
-	for (i=0 ; i<count ; i++)
-	{
-		if (!free_particles)
-			return;
-
-		for (j=0 ; j<3 ; j++)
-		{
-			num = rand() / (float)RAND_MAX;
-			org[j] = minb[j] + num*(maxb[j]-minb[j]);
-		}
-		PScript_RunParticleEffectState(org, dir_min, invcount, ptype, NULL);
-	}
-}
-#endif
 
 void PScript_RunParticleWeather(vec3_t minb, vec3_t maxb, vec3_t dir, float count, int colour, const char *efname)
 {
@@ -6934,10 +6192,6 @@ static void R_AddTexturedParticle(scenetris_t *t, particle_t *p, plooks_t *type)
 
 static void PScript_DrawParticleTypes (float pframetime)
 {
-#if UNSUPPORTED
-	float viewtranslation[16];
-	static float lastviewmatrix[16];
-#endif
 
 	void (*bdraw)(scenetris_t *t, beamseg_t *p, plooks_t *type);
 	void (*tdraw)(scenetris_t *t, particle_t *p, plooks_t *type);
@@ -7026,15 +6280,6 @@ static void PScript_DrawParticleTypes (float pframetime)
 				r_particlerecycle = 0;
 		}
 	}
-
-#if UNSUPPORTED
-	{
-		float tmp[16];
-		Matrix4_Invert(r_refdef.m_view, tmp);
-		Matrix4_Multiply(tmp, lastviewmatrix, viewtranslation);
-		memcpy(lastviewmatrix, r_refdef.m_view, sizeof(tmp));
-	}
-#endif
 
 	for (type = part_run_list, lastvalidtype = NULL; type != NULL; type = type->nexttorun)
 	{
@@ -7234,20 +6479,6 @@ static void PScript_DrawParticleTypes (float pframetime)
 				if (type->emit >= 0 && type->emitstart <= 0)
 					PScript_RunParticleEffectState(p->org, p->vel, 1, type->emit, NULL);
 
-#if UNSUPPORTED
-				// make sure stain effect runs
-				if (type->stainonimpact && r_bloodstains.value)
-				{
-					if (traces-->0&&CL_TraceLine(oldorg, p->org, stop, normal, NULL)<1)
-					{
-						Surf_AddStain(stop,	(p->rgba[1]*-10+p->rgba[2]*-10),
-											(p->rgba[0]*-10+p->rgba[2]*-10),
-											(p->rgba[0]*-10+p->rgba[1]*-10),
-											30*p->rgba[3]*type->stainonimpact*r_bloodstains.value);
-					}
-				}
-#endif
-
 				type->particles = p->next;
 //				p->next = free_particles;
 //				free_particles = p;
@@ -7404,17 +6635,6 @@ static void PScript_DrawParticleTypes (float pframetime)
 				}
 			}
 
-#if UNSUPPORTED
-			if (type->viewspacefrac)
-			{
-				vec3_t tmp;
-				Matrix4x4_CM_Transform3(viewtranslation, p->org, tmp);
-				VectorInterpolate(p->org, type->viewspacefrac, tmp, p->org);
-				Matrix4x4_CM_Transform3x3(viewtranslation, p->vel, tmp);
-				VectorInterpolate(p->vel, type->viewspacefrac, tmp, p->vel);
-			}
-#endif
-
 			p->angle += p->rotationspeed*pframetime;
 
 			switch (type->rampmode)
@@ -7483,13 +6703,6 @@ static void PScript_DrawParticleTypes (float pframetime)
 					int e;
 					if (traces-->0&&CL_TraceLine(p->oldorg, p->org, stop, normal, &e)<1)
 					{
-#if UNSUPPORTED
-						if (type->stainonimpact && r_bloodstains.value)
-							Surf_AddStain(stop,	p->rgba[1]*-10+p->rgba[2]*-10,
-												p->rgba[0]*-10+p->rgba[2]*-10,
-												p->rgba[0]*-10+p->rgba[1]*-10,
-												30*p->rgba[3]*r_bloodstains.value);
-#endif
 
 						if (type->clipbounce < 0)
 						{
@@ -7576,31 +6789,6 @@ static void PScript_DrawParticleTypes (float pframetime)
 					VectorCopy(p->org, p->oldorg);
 				}
 			}
-#if UNSUPPORTED
-			else if (type->stainonimpact && r_bloodstains.value)
-			{
-				VectorSubtract(p->org, p->oldorg, stop);
-				if (DotProduct(stop,stop) > 10*10)
-				{
-					if (traces-->0&&CL_TraceLine(p->oldorg, p->org, stop, normal, NULL)<1)
-					{
-						if (type->stainonimpact < 0)
-							Surf_AddStain(stop,	(p->rgba[0]*-1),
-												(p->rgba[1]*-1),
-												(p->rgba[2]*-1),
-												p->scale*-type->stainonimpact*r_bloodstains.value);
-						else
-							Surf_AddStain(stop,	(p->rgba[1]*-10+p->rgba[2]*-10),
-												(p->rgba[0]*-10+p->rgba[2]*-10),
-												(p->rgba[0]*-10+p->rgba[1]*-10),
-												30*p->rgba[3]*type->stainonimpact*r_bloodstains.value);
-						p->die = -1;
-						continue;
-					}
-					VectorCopy(p->org, p->oldorg);
-				}
-			}
-#endif
 
 			if (scenetri && tdraw)
 			{
@@ -7681,9 +6869,6 @@ static void PScript_DrawParticleTypes (float pframetime)
 							{
 								VectorAdd(stop, oldorg, stop);
 								VectorScale(stop, 0.5, stop);
-#if UNSUPPORTED
-								RQ_AddDistReorder(bdraw, b, type->slooks, stop);
-#endif
 							}
 						}
 

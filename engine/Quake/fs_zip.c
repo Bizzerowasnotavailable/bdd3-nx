@@ -1,10 +1,6 @@
 #include "quakedef.h"
 
-#ifdef USE_ZLIB
 #include <zlib.h>
-#else
-#pragma message("zips supported but with no zlib")
-#endif
 
 //ZIP features:
 //zip64 for huge zips, except that quakespasm's filesystem calls are all otherwise 31bit.
@@ -341,7 +337,6 @@ static qboolean FSZIP_ReadCentralEntry(zipfile_t *zip, byte *data, struct zipcen
 					extra += 4;
 				}
 				break;
-#if !defined(_MSC_VER) || _MSC_VER > 1200
 			case 0x000a:	//NTFS extra field
 				//0+4: reserved
 				//4+2: subtag(must be 1, for times)
@@ -355,7 +350,6 @@ static qboolean FSZIP_ReadCentralEntry(zipfile_t *zip, byte *data, struct zipcen
 					Con_Printf("zip: unsupported ntfs subchunk %x\n", extrachunk_tag);
 				extra += extrachunk_len;
 				break;
-#endif
 			case 0x5455:
 				if (extra[0] & 1)
 					entry->mtime = LittleU4FromPtr(extra+1);
@@ -394,11 +388,7 @@ static qboolean FSZIP_ReadCentralEntry(zipfile_t *zip, byte *data, struct zipcen
 
 	if (entry->gflags & (1u<<0))	//encrypted
 	{
-#ifdef ZIPCRYPT
-		entry->flags |= ZFL_WEAKENCRYPT;
-#else
 		entry->flags |= ZFL_CORRUPT;
-#endif
 	}
 
 
@@ -473,16 +463,12 @@ static qboolean FSZIP_EnumerateCentralDirectory(zipfile_t *zip, struct zipinfo *
 					int cl;
 					for (i = 0; i < entry.fnane_len; i++)
 					{
-#if 1
 						cl = ibmtounicode[entry.fname[i]];
 						if (cl > 127)
 							f->name[nlen] = '?';	//we can't encode non-ascii chars
 						else
 							f->name[nlen] = cl;
 						cl = 1;
-#else
-						cl = utf8_encode(f->name+nlen, ibmtounicode[entry.fname[i]], sizeof(f->name)-1 - nlen);
-#endif
 						if (!cl)	//overflowed, truncate cleanly.
 							break;
 						nlen += cl;
@@ -654,10 +640,6 @@ pack_t *FSZIP_LoadArchive (const char *packfile)
 	zipfile_t zip;
 	struct zipinfo info;
 
-#ifndef USE_ZLIB
-	qboolean zlibneeded = false;
-#endif
-
 	zip.rawsize = Sys_FileOpenRead(packfile, &zip.raw);
 	if (zip.raw < 0)
 		return NULL;
@@ -708,10 +690,6 @@ pack_t *FSZIP_LoadArchive (const char *packfile)
 
 		if (zp->flags & ZFL_DEFLATED)
 		{
-#ifndef USE_ZLIB
-			zlibneeded = true;
-			continue;
-#endif
 		}
 		else if (zp->flags & ZFL_STORED)
 		{
@@ -736,33 +714,19 @@ pack_t *FSZIP_LoadArchive (const char *packfile)
 	//we don't need this stuff now.
 	Z_Free(zip.files);
 
-#ifndef USE_ZLIB
-	if (zlibneeded)
-		Con_Printf ("zipfile \"%s\" contains compressed files, but zlib was disabled at compile time.\n", packfile);
-#endif
 	//Sys_Printf ("Added packfile %s (%i files)\n", packfile, numpackfiles);
 	return pack;
 }
 
 FILE *FSZIP_Deflate(FILE *src, qofs_t srcsize, qofs_t outsize, const char *entryname)
 {
-#ifdef USE_ZLIB
 	byte inbuffer[65536];
 	byte outbuffer[65536];
 	z_stream strm;
 	int ret;
 
 	FILE *of;
-#ifdef _WIN32
-	/*warning: annother app might manage to open the file before we can. if the file is not opened exclusively then we can end up with issues
-	on windows, fopen is typically exclusive anyway, but not on unix. but on unix, tmpfile is actually usable, so special-case the windows code and hope that its never an issue
-	tmpfile isn't usable in windows. it creates the file in the root dir and requires admin rights, which is stupid.
-	*/
-	char *fname = _tempnam(NULL, "ftemp");
-	of = fopen(fname, "w+bD");
-#else
 	of = tmpfile();
-#endif
 
 	if (!of)
 	{
@@ -818,8 +782,4 @@ FILE *FSZIP_Deflate(FILE *src, qofs_t srcsize, qofs_t outsize, const char *entry
 
 	fseek(of, SEEK_SET, 0);
 	return of;
-#else
-	fclose(src);
-	return NULL;
-#endif
 }

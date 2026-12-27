@@ -23,7 +23,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "quakedef.h"
 #include "bgmusic.h"
 #include "q_ctype.h" // woods #modsmenu (iw)
-#include <curl/curl.h> // woods #serversmenu
 #include "json.h" // woods #serversmenu
 #include "bdd3_text.h"
 #include "bdd3_menu.h"
@@ -44,12 +43,8 @@ void M_Menu_Languages_f (void);
 void M_Menu_Controller_f (void);
 #include <sys/stat.h>
 
-#ifdef _WIN32
-#include <sys/types.h>
-#else
 #include <unistd.h>
 #include <dirent.h>
-#endif
 
 void (*vid_menucmdfn)(void); //johnfitz
 void (*vid_menudrawfn)(void);
@@ -318,15 +313,6 @@ void M_DrawPic (int x, int y, qpic_t *pic)
 	Draw_Pic (x, y, pic); //johnfitz -- simplified becuase centering is handled elsewhere
 }
 
-void M_DrawSubpic (int x, int y, qpic_t* pic, int left, int top, int width, int height) // woods #modsmenu (iw)
-{
-	float s1 = left / (float)pic->width;
-	float t1 = top / (float)pic->height;
-	float s2 = width / (float)pic->width;
-	float t2 = height / (float)pic->height;
-	Draw_SubPic (x, y, width, height, pic, s1, t1, s2, t2);
-}
-
 void M_DrawTransPicTranslate (int x, int y, qpic_t *pic, plcolour_t top, plcolour_t bottom) //johnfitz -- more parameters
 {
 	Draw_TransPicTranslate (x, y, pic, top, bottom); //johnfitz -- simplified becuase centering is handled elsewhere
@@ -446,13 +432,6 @@ void M_DrawTextBox_WithAlpha (int x, int y, int width, int lines, float alpha) /
 	p = Draw_CachePic("gfx/box_br.lmp");
 	Draw_Pic_RGBA_Outline(cx, cy + 8, p, imageColor, alpha, outlineThickness);
 }
-
-void M_DrawQuakeCursor(int cx, int cy) // woods #skillmenu (iw)
-{
-	qpic_t* pic = Draw_CachePic(va("gfx/menudot%i.lmp", (int)(realtime * 10) % 6 + 1));
-	M_DrawTransPic(cx, cy, pic);
-}
-
 
 void M_DrawQuakeBar(int x, int y, int cols) // woods #modsmenu (iw)
 {
@@ -889,32 +868,6 @@ void M_UpdateCursor(int mousey, int starty, int itemheight, int numitems, int* c
 	*cursor = pos;
 }
 
-void M_UpdateCursorXY(int mousex, int mousey, int startx, int starty, int itemwidth, int itemheight, int numitems, int* cursorX, int* cursorY)
-{
-	int posx = (mousex - startx) / itemwidth;
-	int posy = (mousey - starty) / itemheight;
-
-	// Calculate the total number of rows based on the number of items and columns
-	//int numrows = (numitems + numcolumns - 1) / numcolumns; // Ceiling division to ensure full coverage of items
-
-	// Clamping posx to the range [0, numcolumns - 1]
-	if (posx > numitems - 1)
-		posx = numitems - 1;
-	if (posx < 0)
-		posx = 0;
-
-	// Clamping posy to the range [0, numrows - 1]
-	if (posy > numitems - 1)
-		posy = numitems - 1;
-	if (posy < 0)
-		posy = 0;
-
-	// Updating the cursor position
-	*cursorX = posx;
-	*cursorY = posy;
-}
-
-
 void M_UpdateCursorWithTable(int mousey, const int* table, int numitems, int* cursor)
 {
 	int i, dy;
@@ -957,16 +910,6 @@ typedef struct
 	listsearch_t search;
 	qboolean(*isactive_fn) (int index);
 } menulist_t;
-
-void M_List_CheckIntegrity(const menulist_t* list)
-{
-	SDL_assert(list->numitems >= 0);
-	SDL_assert(list->cursor >= 0);
-	SDL_assert(list->cursor < list->numitems);
-	SDL_assert(list->scroll >= 0);
-	SDL_assert(list->scroll < list->numitems);
-	SDL_assert(list->viewsize > 0);
-}
 
 void M_List_AutoScroll(menulist_t* list)
 {
@@ -1054,24 +997,6 @@ void M_List_GetVisibleRange(const menulist_t* list, int* first, int* count)
 {
 	*first = list->scroll;
 	*count = q_min(list->scroll + list->viewsize, list->numitems) - list->scroll;
-}
-
-qboolean M_List_IsItemVisible(const menulist_t* list, int i)
-{
-	int first, count;
-	M_List_GetVisibleRange(list, &first, &count);
-	return (unsigned)(i - first) < (unsigned)count;
-}
-
-void M_List_Rescroll(menulist_t* list)
-{
-	int overflow = M_List_GetOverflow(list);
-	if (overflow < 0)
-		overflow = 0;
-	if (list->scroll > overflow)
-		list->scroll = overflow;
-	if (list->cursor >= 0 && list->cursor < list->numitems && !M_List_IsItemVisible(list, list->cursor))
-		M_List_AutoScroll(list);
 }
 
 qboolean M_List_SelectNextMatch(menulist_t* list, qboolean(*match_fn) (int idx), int start, int dir, qboolean wrap)
@@ -1744,8 +1669,6 @@ Load/Save Menu
 int		load_cursor;		// 0 < load_cursor < MAX_SAVEGAMES
 
 #define	MAX_SAVEGAMES		20	/* johnfitz -- increased from 12 */
-char	m_filenames[MAX_SAVEGAMES][SAVEGAME_COMMENT_LENGTH+1];
-int		loadable[MAX_SAVEGAMES];
 
 typedef struct {
 	char name[SAVEGAME_COMMENT_LENGTH + 1];
@@ -1777,11 +1700,7 @@ void M_ScanSaves (void)
 	int	version;
 	float time;
 	char mapname[MAX_QPATH];
-#ifdef _WIN32
-	struct _stat st;
-#else
 	struct stat st;
-#endif
 
 	for (i = 0; i < MAX_SAVEGAMES; i++)
 	{
@@ -1807,11 +1726,7 @@ void M_ScanSaves (void)
 		}
 
 		// Get file modification time
-#ifdef _WIN32
-		if (_stat(name, &st) == 0)
-#else
 		if (stat(name, &st) == 0)
-#endif
 		{
 			struct tm* timeinfo = localtime(&st.st_mtime);
 			if (timeinfo)
@@ -3424,22 +3339,6 @@ const char *net_helpMessage [] =
   " Area Network.          "
 };
 
-void M_Menu_Net_f (void)
-{
-	key_dest = key_menu;
-	m_state = m_net;
-	m_entersound = true;
-	m_net_items = 2;
-
-	IN_UpdateGrabs();
-
-	if (m_net_cursor >= m_net_items)
-		m_net_cursor = 0;
-	m_net_cursor--;
-	M_Net_Key (K_DOWNARROW);
-}
-
-
 void M_Net_Draw (void)
 {
 	int		f;
@@ -3632,12 +3531,6 @@ void M_DrawSlider (int x, int y, float range, float value, const char* format)
 
 void M_DrawCheckbox (int x, int y, int on)
 {
-#if 0
-	if (on)
-		M_DrawCharacter (x, y, 131);
-	else
-		M_DrawCharacter (x, y, 129);
-#endif
 	if (on)
 		M_Print (x, y, M_Loc ("$menu_on", "on"));
 	else
@@ -4640,23 +4533,12 @@ Mouse Menu
 
 extern cvar_t cl_minpitch, cl_maxpitch;
 
-#ifdef __APPLE__
-#define MACOS_X_ACCELERATION_HACK
-#endif
-
-#ifdef MACOS_X_ACCELERATION_HACK
-extern cvar_t in_disablemacosxmouseaccel;
-#endif
-
 static enum mouse_e
 {
 	MOUSE_SPEED,
 	MOUSE_INVERT,
 	MOUSE_ALWAYSMLOOK,
 	MOUSE_PITCHMODE,
-#ifdef MACOS_X_ACCELERATION_HACK
-	MOUSE_ACCELERATION,
-#endif
 	MOUSE_COUNT
 } mouse_cursor;
 
@@ -4701,10 +4583,6 @@ static const char* M_Mouse_GetItemText(int index)
 		return M_Loc ("$menu_invert_mouse", "Invert Mouse");
 	case MOUSE_ALWAYSMLOOK:
 		return M_Loc ("$menu_mouse_look", "Mouse Look");
-#ifdef MACOS_X_ACCELERATION_HACK
-	case MOUSE_ACCELERATION:
-		return M_Loc ("$menu_acceleration", "Acceleration");
-#endif
 	default:
 		q_snprintf(buffer, sizeof(buffer), "Unknown Item %d", index);
 		return buffer;
@@ -4757,11 +4635,6 @@ static void M_Mouse_AdjustSliders(int dir)
 		else
 			M_Mouse_SetPitchMode(false); // Switch to Quakespasm
 		break;
-#ifdef MACOS_X_ACCELERATION_HACK
-	case MOUSE_ACCELERATION:
-		Cvar_SetValue("in_disablemacosxmouseaccel", !in_disablemacosxmouseaccel.value);
-		break;
-#endif
 	default:
 		break;
 	}
@@ -4811,12 +4684,6 @@ void M_Mouse_Draw(void)
 				value = M_Loc ("$menu_mouse_pitch_trad", "traditional ");
 			M_Print(178, y, value);
 			break;
-#ifdef MACOS_X_ACCELERATION_HACK
-		case MOUSE_ACCELERATION:
-			text = M_Loc ("$menu_mouse_acceleration", "    Acceleration");
-			M_DrawCheckbox(178, y, !in_disablemacosxmouseaccel.value);
-			break;
-#endif
 		default:
 			break;
 		}
@@ -5221,11 +5088,7 @@ static void M_Graphics_AdjustSliders(int dir)
 
 		case GRAPHICS_ANTIALIASING:
 		{
-#ifdef NX_DEKO3D
 			static const int aa_values[] = { 0, 2, 4, 8 }; // BDD3-NX: what the hardware has
-#else
-			static const int aa_values[] = { 0, 2, 4, 6, 8, 16 };
-#endif
 			const int last = (int) countof (aa_values) - 1;
 			int current = vid_fsaa.value;
 			int current_index = 0;
@@ -9713,77 +9576,6 @@ static void M_ResetConfig_Refilter(void)
 
 static void M_ResetConfig_Init(void)
 {
-#ifdef _WIN32
-	WIN32_FIND_DATA fdat;
-	HANDLE fhnd;
-	char filestring[MAX_OSPATH];
-	char configname[64];
-	char configdate[32];
-	char sortdate[32]; // For converted date format
-
-	resetconfigmenu.list.viewsize = MAX_VIS_RESETCONFIG;
-	resetconfigmenu.list.cursor = -1;
-	resetconfigmenu.list.scroll = 0;
-	resetconfigmenu.scrollbar_grab = false;
-
-	// Clear vectors
-	VEC_CLEAR(resetconfigmenu.items);
-	VEC_CLEAR(resetconfigmenu.filtered_indices);
-
-	memset(&resetconfigmenu.list.search, 0, sizeof(resetconfigmenu.list.search));
-	resetconfigmenu.list.search.maxlen = 32;
-
-	// Clear status message
-	resetconfigmenu.status_message[0] = '\0';
-	resetconfigmenu.status_time = 0;
-
-	M_Ticker_Init(&resetconfigmenu.ticker);
-
-	// Add default config as first item (always at top)
-	M_ResetConfig_Add("default config", "9999-12-31 23:59:59"); // Future date to ensure it stays at top
-
-	// Search in backups folder for config-*.cfg files
-	q_snprintf(filestring, sizeof(filestring), "%s/backups/config-*.cfg", com_gamedir);
-	fhnd = FindFirstFile(filestring, &fdat);
-	if (fhnd != INVALID_HANDLE_VALUE)
-	{
-		do
-		{
-			q_strlcpy(configname, fdat.cFileName, sizeof(configname));
-
-			// Extract date from filename (config-MM-DD-YYYY.cfg)
-			if (strncmp(configname, "config-", 7) == 0)
-			{
-				char* datepart = configname + 7; // Skip "config-"
-				char* dotpos = strrchr(datepart, '.');
-				if (dotpos) *dotpos = '\0'; // Remove .cfg extension
-
-				q_strlcpy(configdate, datepart, sizeof(configdate));
-
-				// Convert MM-DD-YYYY to YYYY-MM-DD 00:00:00 for sorting
-				if (strlen(configdate) == 10) // MM-DD-YYYY format
-				{
-					char month[3], day[3], year[5];
-					if (sscanf(configdate, "%2s-%2s-%4s", month, day, year) == 3)
-					{
-						q_snprintf(sortdate, sizeof(sortdate), "%s-%s-%s 00:00:00", year, month, day);
-					}
-					else
-					{
-						q_strlcpy(sortdate, configdate, sizeof(sortdate));
-					}
-				}
-				else
-				{
-					q_strlcpy(sortdate, configdate, sizeof(sortdate));
-				}
-
-				M_ResetConfig_Add(configname, sortdate);
-			}
-		} while (FindNextFile(fhnd, &fdat));
-		FindClose(fhnd);
-	}
-#else
 	DIR* dir_p;
 	struct dirent* dir_t;
 	char filestring[MAX_OSPATH];
@@ -9856,7 +9648,6 @@ static void M_ResetConfig_Init(void)
 		}
 		closedir(dir_p);
 	}
-#endif
 
 	M_ResetConfig_Refilter();
 
@@ -12470,13 +12261,6 @@ int ProcessPingQueue(void* data)
 	return 0;
 }
 
-int PingSingleServerThread(void* data)
-{
-	int index = (int)(intptr_t)data;
-	PingSingleServer(index);
-	return 0;
-}
-
 void TriggerServerPing(int index)
 {
 	SDL_LockMutex(pingMutex);
@@ -12613,141 +12397,6 @@ struct MemoryStruct
 	size_t size;
 };
 
-static size_t WriteMemoryCallback (void* contents, size_t size, size_t nmemb, void* userp)
-{
-	size_t realSize = size * nmemb;
-	struct MemoryStruct* mem = (struct MemoryStruct*)userp;
-
-	char* ptr = realloc(mem->memory, mem->size + realSize + 1);
-	if (!ptr) {
-		Con_DPrintf("not enough memory (realloc returned NULL)\n");
-		return 0;
-	}
-
-	mem->memory = ptr;
-	memcpy(&(mem->memory[mem->size]), contents, realSize);
-	mem->size += realSize;
-	mem->memory[mem->size] = 0;
-
-	return realSize;
-}
-
-void setStatusFlagBasedOnTimestamp (const char* timestamp, const char* lastQuery, qboolean* status)
-{
-	char bufTimestamp[20], bufLastQuery[20]; // Extract time components up to seconds
-	Q_strncpy(bufTimestamp, timestamp, 19);
-	bufTimestamp[19] = '\0';
-	Q_strncpy(bufLastQuery, lastQuery, 19);
-	bufLastQuery[19] = '\0';
-
-	if (Q_strcmp(bufTimestamp, bufLastQuery) == 0) // Compare the timestamp and lastQuery to the second
-		*status = true;
-	else
-		*status = false;
-}
-
-void populateServersFromJSON (const char* jsonText, servertitem_t** items, int* actualServerCount)
-{
-	json_t* json = JSON_Parse(jsonText);
-	if (!json || !json->root || json->root->type != JSON_ARRAY) 
-	{
-		Con_DPrintf("Failed to parse JSON or JSON is not an array.\n");
-		if (json) JSON_Free(json);
-		return;
-	}
-
-	const jsonentry_t* serverEntry;
-	for (serverEntry = json->root->firstchild; serverEntry; serverEntry = serverEntry->next)
-	{
-		const char* name = JSON_FindString(serverEntry, "hostname");
-		const char* address = JSON_FindString(serverEntry, "address");
-		const double* maxPlayers = JSON_FindNumber(serverEntry, "maxPlayers");
-		const char* map = JSON_FindString(serverEntry, "map");
-		const char* parameters = JSON_FindString(serverEntry, "parameters");
-		const double* gameId = JSON_FindNumber(serverEntry, "gameId");
-		const double* port = JSON_FindNumber(serverEntry, "port");
-		const char* timestamp = JSON_FindString(serverEntry, "timestamp");
-		const char* lastQuery = JSON_FindString(serverEntry, "lastQuery");
-
-		const jsonentry_t* playersArray = JSON_Find(serverEntry, "players", JSON_ARRAY);
-
-		int numPlayers = 0;
-		if (playersArray)
-		{
-			const jsonentry_t* playerEntry;
-			for (playerEntry = playersArray->firstchild; playerEntry; playerEntry = playerEntry->next) 
-			{
-				numPlayers++;
-			}
-		}
-
-		qboolean status;
-		setStatusFlagBasedOnTimestamp(timestamp, lastQuery, &status);
-
-		if (!status || !name || !address || !port || !gameId || (*gameId != 0 && (*gameId != 5 || !parameters || !strstr(parameters, "fte")))) continue; // Skip if essential info is missing or server is down
-
-		*items = realloc(*items, sizeof(servertitem_t) * (*actualServerCount + 1));
-		if (!*items) {
-			Con_DPrintf("Memory allocation failed.\n");
-			break;
-		}
-
-		size_t addressLength = strlen(address) + 1 /* colon */ + 6 /* max length of port number */ + 1 /* null terminator */;
-		char* addressWithPort = malloc(addressLength);
-		if (!addressWithPort) {
-			Con_DPrintf("Memory allocation for address with port failed.\n");
-			break;
-		}
-		q_snprintf(addressWithPort, addressLength, "%s:%d", address, (int)*port);
-
-		servertitem_t* newItem = &(*items)[*actualServerCount];
-		newItem->name = strdup(name ? name : "Unknown");
-		newItem->ip = strdup(addressWithPort);
-		free(addressWithPort);
-		newItem->users = numPlayers;
-		newItem->maxusers = maxPlayers ? (int)*maxPlayers : 0;
-		newItem->map = strdup(map ? map : "Unknown");
-		newItem->active = true;
-		newItem->ping = -1;
-
-		(*actualServerCount)++;
-	}
-
-	JSON_Free(json);
-}
-
-void CurlServerList (servertitem_t** items, int* actualServerCount) 
-{
-	CURL* curl;
-	CURLcode res;
-	struct MemoryStruct chunk;
-
-	chunk.memory = malloc(1);  // Initial allocation
-	chunk.size = 0;    // No data at this point
-
-	curl_global_init(CURL_GLOBAL_ALL);
-	curl = curl_easy_init();
-
-	if (curl) 
-	{
-		curl_easy_setopt(curl, CURLOPT_URL, "https://servers.quakeone.com/api/servers/status");
-		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteMemoryCallback);
-		curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void*)&chunk);
-		curl_easy_setopt(curl, CURLOPT_USERAGENT, "libcurl-agent/1.0");
-
-		res = curl_easy_perform(curl);
-		if (res != CURLE_OK)
-			Con_DPrintf("curl_easy_perform() failed: %s\n", curl_easy_strerror(res));
-		else
-			populateServersFromJSON(chunk.memory, items, actualServerCount);
-
-		free(chunk.memory);
-		curl_easy_cleanup(curl);
-	}
-
-	curl_global_cleanup();
-}
-
 int compareServerUsers (const void* a, const void* b) 
 {
 	const servertitem_t* serverA = (const servertitem_t*)a;
@@ -12816,9 +12465,6 @@ void FetchAndSortServers (void)
 			actualServerCount++;
 		}
 	}
-
-	if (searchLastScope == SLIST_INTERNET)
-	CurlServerList (&serversmenu.items, &actualServerCount);// fetch and add servers from the server.quakeone.com json API
 
 	RemoveDuplicateServers(&serversmenu.items, &actualServerCount);
 
@@ -14545,13 +14191,6 @@ qboolean M_TextEntry (void)
 		return false;
 	}
 }
-
-#if defined(_WIN32) // woods #disablecaps via ironwail
-qboolean M_KeyBinding(void)
-{
-	return key_dest == key_menu && m_state == m_keys && bind_grab;
-}
-#endif
 
 void M_ConfigureNetSubsystem(void)
 {

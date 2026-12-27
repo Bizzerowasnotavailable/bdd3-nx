@@ -28,23 +28,13 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <errno.h>
 #include <sys/stat.h>
 
-#ifndef _WIN32
 	#include <dirent.h>
 	#include <fnmatch.h>
 	#ifndef FNM_CASEFOLD
 		#define FNM_CASEFOLD 0	//not available. I guess we're not on gnu/linux
 	#endif
-#endif
 
-#if defined(SDL_FRAMEWORK) || defined(NO_SDL_CONFIG)
-#if defined(USE_SDL2)
 #include <SDL2/SDL.h>
-#else
-#include <SDL/SDL.h>
-#endif
-#else
-#include "SDL.h"
-#endif
 
 #include "zlib.h" // woods #unpak
 
@@ -161,14 +151,6 @@ void InsertLinkBefore (link_t *l, link_t *before)
 	l->next->prev = l;
 }
 
-void InsertLinkAfter (link_t *l, link_t *after)
-{
-	l->next = after->next;
-	l->prev = after;
-	l->prev->next = l;
-	l->next->prev = l;
-}
-
 /*
 ============================================================================
 
@@ -228,15 +210,6 @@ void Vec_Clear(void** pvec)
 {
 	if (*pvec)
 		VEC_HEADER(*pvec).size = 0;
-}
-
-void Vec_Free(void** pvec)
-{
-	if (*pvec)
-	{
-		free(&VEC_HEADER(*pvec));
-		*pvec = NULL;
-	}
 }
 
 /*
@@ -363,15 +336,6 @@ int q_sortdemos (const char* s1, const char* s2) // woods #demolistsort
 	return strcmp(s1, s2);
 }
 
-char* Q_strnset(char* str, int c, size_t n) // woods
-{
-	size_t i;
-	for (i = 0; i < n && str[i]; i++) {
-		str[i] = c;
-	}
-	return str;
-}
-
 // woods strstr case in-sensitive (written by chatGPT)
 
 char* Q_strcasestr(const char* haystack, const char* needle)
@@ -412,21 +376,6 @@ char* Q_strcasestr(const char* haystack, const char* needle)
 
 #define SWAP(T, a, b) \
     do { T save = (a); (a) = (b); (b) = save; } while (0)
-
-char* Q_strrev(char* s)
-{
-	size_t len = strlen(s);
-
-	if (len > 1) {
-		char* a = s;
-		char* b = s + len - 1;
-
-		for (; a < b; ++a, --b)
-			SWAP(char, *a, *b);
-	}
-
-	return s;
-}
 
 // woods string remove
 
@@ -536,26 +485,9 @@ char *q_strlwr (char *str)
 	return str;
 }
 
-char *q_strupr (char *str)
-{
-	char	*c;
-	c = str;
-	while (*c)
-	{
-		*c = q_toupper(*c);
-		c++;
-	}
-	return str;
-}
-
 /* platform dependant (v)snprintf function names: */
-#if defined(_WIN32)
-#define	snprintf_func		_snprintf
-#define	vsnprintf_func		_vsnprintf
-#else
 #define	snprintf_func		snprintf
 #define	vsnprintf_func		vsnprintf
-#endif
 
 int q_vsnprintf(char *str, size_t size, const char *format, va_list args)
 {
@@ -614,17 +546,6 @@ void Q_memcpy (void *dest, const void *src, size_t count)
 	else
 		for (i = 0; i < count; i++)
 			((byte *)dest)[i] = ((byte *)src)[i];
-}
-
-int Q_memcmp (const void *m1, const void *m2, size_t count)
-{
-	while(count)
-	{
-		count--;
-		if (((byte *)m1)[count] != ((byte *)m2)[count])
-			return -1;
-	}
-	return 0;
 }
 
 void Q_strcpy (char *dest, const char *src)
@@ -1308,12 +1229,6 @@ void MSG_WriteCoord24 (sizebuf_t *sb, float f)
 	MSG_WriteByte (sb, (int)(f*255)%255);
 }
 
-//johnfitz -- 32-bit float coords
-void MSG_WriteCoord32f (sizebuf_t *sb, float f)
-{
-	MSG_WriteFloat (sb, f);
-}
-
 void MSG_WriteCoord (sizebuf_t *sb, float f, unsigned int flags)
 {
 	if (flags & PRFL_FLOATCOORD)
@@ -1536,12 +1451,6 @@ float MSG_ReadCoord24 (void)
 	return MSG_ReadShort() + MSG_ReadByte() * (1.0/255);
 }
 
-//johnfitz -- 32-bit float coords
-float MSG_ReadCoord32f (void)
-{
-	return MSG_ReadFloat();
-}
-
 float MSG_ReadCoord (unsigned int flags)
 {
 	if (flags & PRFL_FLOATCOORD)
@@ -1610,15 +1519,6 @@ void SZ_Alloc (sizebuf_t *buf, int startsize)
 		startsize = 256;
 	buf->data = (byte *) Hunk_AllocName (startsize, "sizebuf");
 	buf->maxsize = startsize;
-	buf->cursize = 0;
-}
-
-
-void SZ_Free (sizebuf_t *buf)
-{
-//	Z_Free (buf->data);
-//	buf->data = NULL;
-//	buf->maxsize = 0;
 	buf->cursize = 0;
 }
 
@@ -1781,20 +1681,6 @@ const char *COM_FileGetExtension (const char *in)
 
 /*
 ============
-COM_ExtractExtension
-============
-*/
-void COM_ExtractExtension (const char *in, char *out, size_t outsize)
-{
-	const char *ext = COM_FileGetExtension (in);
-	if (! *ext)
-		*out = '\0';
-	else
-		q_strlcpy (out, ext, outsize);
-}
-
-/*
-============
 COM_FileBase
 take 'somedir/otherdir/filename.ext',
 write only 'filename' to the output
@@ -1889,29 +1775,6 @@ char* COM_TintSubstring(const char* in, const char* substr, char* out, size_t ou
 		}
 	}
 	return out;
-}
-
-/*
-================
-COM_TintString  --  woods (ironwail)
-================
-*/
-char* COM_TintString(const char* in, char* out, size_t outsize)
-{
-	char* ret = out;
-	if (!outsize)
-		return "";
-	--outsize;
-	while (*in && outsize > 0)
-	{
-		char c = *in++;
-		if (c > ' ')
-			c |= 0x80;
-		*out++ = c;
-		--outsize;
-	}
-	*out++ = '\0';
-	return ret;
 }
 
 /*
@@ -2815,20 +2678,9 @@ byte *COM_LoadHunkFile (const char *path, unsigned int *path_id)
 	return COM_LoadFile (path, LOADFILE_HUNK, path_id);
 }
 
-byte *COM_LoadZoneFile (const char *path, unsigned int *path_id)
-{
-	return COM_LoadFile (path, LOADFILE_ZONE, path_id);
-}
-
 byte *COM_LoadTempFile (const char *path, unsigned int *path_id)
 {
 	return COM_LoadFile (path, LOADFILE_TEMPHUNK, path_id);
-}
-
-void COM_LoadCacheFile (const char *path, struct cache_user_s *cu, unsigned int *path_id)
-{
-	loadcache = cu;
-	COM_LoadFile (path, LOADFILE_CACHE, path_id);
 }
 
 // uses temp hunk if larger than bufsize
@@ -2999,32 +2851,8 @@ static pack_t *COM_LoadPackFile (const char *packfile)
 	return pack;
 }
 
-#ifdef _WIN32
-static time_t Sys_FileTimeToTime(FILETIME ft)
-{
-	ULARGE_INTEGER ull;
-	ull.LowPart = ft.dwLowDateTime;
-	ull.HighPart = ft.dwHighDateTime;
-	return ull.QuadPart / 10000000u - 11644473600u;
-}
-#endif
-
 void COM_ListSystemFiles(void *ctx, const char *gamedir, const char *ext, qboolean (*cb)(void *ctx, const char *fname))
 {
-#ifdef _WIN32
-	WIN32_FIND_DATA	fdat;
-	HANDLE		fhnd;
-	char		filestring[MAX_OSPATH];
-	q_snprintf (filestring, sizeof(filestring), "%s/*.%s", gamedir, ext);
-	fhnd = FindFirstFile(filestring, &fdat);
-	if (fhnd == INVALID_HANDLE_VALUE)
-		return;
-	do
-	{
-		cb (ctx, fdat.cFileName);
-	} while (FindNextFile(fhnd, &fdat));
-	FindClose(fhnd);
-#else
 	DIR		*dir_p;
 	struct dirent	*dir_t;
 	dir_p = opendir(gamedir);
@@ -3037,7 +2865,6 @@ void COM_ListSystemFiles(void *ctx, const char *gamedir, const char *ext, qboole
 		cb (ctx, dir_t->d_name);
 	}
 	closedir(dir_p);
-#endif
 }
 
 static void COM_ListFiles(void *ctx, searchpath_t *spath, const char *pattern, qboolean (*cb)(void *ctx, const char *fname, time_t mtime, size_t fsize, searchpath_t *spath))
@@ -3057,23 +2884,6 @@ static void COM_ListFiles(void *ctx, searchpath_t *spath, const char *pattern, q
 	else
 		*prefixdir = 0;
 
-#ifdef _WIN32
-	{
-		char filestring[MAX_OSPATH];
-		WIN32_FIND_DATA	fdat;
-		HANDLE		fhnd;
-		q_snprintf (filestring, sizeof(filestring), "%s/%s%s", spath->filename, prefixdir, pattern);
-		fhnd = FindFirstFile(filestring, &fdat);
-		if (fhnd == INVALID_HANDLE_VALUE)
-			return;
-		do
-		{
-			q_snprintf (filestring, sizeof(filestring), "%s%s", prefixdir, fdat.cFileName);
-			cb (ctx, filestring, Sys_FileTimeToTime(fdat.ftLastWriteTime), fdat.nFileSizeLow, spath);
-		} while (FindNextFile(fhnd, &fdat));
-		FindClose(fhnd);
-	}
-#else
 	{
 		char filestring[MAX_OSPATH];
 		DIR		*dir_p;
@@ -3100,7 +2910,6 @@ static void COM_ListFiles(void *ctx, searchpath_t *spath, const char *pattern, q
 		}
 		closedir(dir_p);
 	}
-#endif
 }
 void COM_ListAllFiles(void *ctx, const char *pattern, qboolean (*cb)(void *ctx, const char *fname, time_t mtime, size_t fsize, searchpath_t *spath), unsigned int flags, const char *pkgfilter)
 {
@@ -3692,9 +3501,7 @@ static void COM_Game_f (void)
 		VID_Lock ();
 		Cbuf_AddText ("exec quake.rc\n");
 		Cbuf_AddText ("vid_unlock\n");
-#ifdef __SWITCH__
 		Cbuf_AddText ("bdd3_buttons\n");
-#endif
 	}
 	else //Diplay the current gamedir
 		Con_Printf("\"game\" is \"%s\"\n", COM_GetGameNames(true));
@@ -3776,25 +3583,11 @@ static void COM_Dir_Open_f(void) // woods #openfolder opens folder outside of ga
 
 static qboolean COM_SameDirs(const char *dir1, const char *dir2)
 {
-#ifdef _WIN32
-	//windows docs say it doesn't provide any inode equivelent for most windows filesystems.
-	char p1[4096], p2[4096];
-	size_t l;
-	GetFullPathName(dir1, countof(p1), p1, NULL);
-	GetFullPathName(dir2, countof(p2), p2, NULL);
-	//kill any trailing slashes, to make sure they're actually the same...
-	for (l = strlen(p1); l > 0 && (p1[l-1] == '/' || p1[l-1] == '\\'); )
-		p1[--l] = 0;
-	for (l = strlen(p2); l > 0 && (p2[l-1] == '/' || p2[l-1] == '\\'); )
-		p2[--l] = 0;
-	return !strcmp(p1, p2);
-#else
 	struct stat bd, gd;
 	if (!stat(dir1, &bd) && bd.st_ino &&
 		!stat(dir2, &gd) && gd.st_ino &&
 		bd.st_dev == gd.st_dev && bd.st_ino == gd.st_ino)
 		return true;
-#endif
 	return false;
 }
 
@@ -4604,13 +4397,8 @@ Tab Completion for PAK/PK3/KPF Files
 
 qboolean CompletePAKList(const char* partial, void* unused)
 {
-#ifdef _WIN32
-	WIN32_FIND_DATA fdat;
-	HANDLE fhnd;
-#else
 	DIR* dir_p;
 	struct dirent* dir_t;
-#endif
 	char filestring[MAX_OSPATH];
 	char pakname[32];
 	qboolean found = false;
@@ -4635,18 +4423,6 @@ qboolean CompletePAKList(const char* partial, void* unused)
 	// Search in com_gamedir
 	if (com_gamedir[0] != '\0')
 	{
-#ifdef _WIN32
-		q_snprintf(filestring, sizeof(filestring), "%s\\*.*", com_gamedir);
-		fhnd = FindFirstFile(filestring, &fdat);
-		if (fhnd != INVALID_HANDLE_VALUE)
-		{
-			do
-			{
-				PROCESS_FILE(fdat.cFileName, partial, found);
-			} while (FindNextFile(fhnd, &fdat));
-			FindClose(fhnd);
-		}
-#else
 		q_snprintf(filestring, sizeof(filestring), "%s", com_gamedir);
 		dir_p = opendir(filestring);
 		if (dir_p)
@@ -4660,24 +4436,11 @@ qboolean CompletePAKList(const char* partial, void* unused)
 			}
 			closedir(dir_p);
 		}
-#endif
 	}
 
 	// Search in com_basedir
 	if (com_basedir[0] != '\0')
 	{
-#ifdef _WIN32
-		q_snprintf(filestring, sizeof(filestring), "%s\\*.*", com_basedir);
-		fhnd = FindFirstFile(filestring, &fdat);
-		if (fhnd != INVALID_HANDLE_VALUE)
-		{
-			do
-			{
-				PROCESS_FILE(fdat.cFileName, partial, found);
-			} while (FindNextFile(fhnd, &fdat));
-			FindClose(fhnd);
-		}
-#else
 		q_snprintf(filestring, sizeof(filestring), "%s", com_basedir);
 		dir_p = opendir(filestring);
 		if (dir_p)
@@ -4691,24 +4454,11 @@ qboolean CompletePAKList(const char* partial, void* unused)
 			}
 			closedir(dir_p);
 		}
-#endif
 	}
 
 	// Search in com_basedir/id1
 	if (com_basedir[0] != '\0')
 	{
-#ifdef _WIN32
-		q_snprintf(filestring, sizeof(filestring), "%s\\id1\\*.*", com_basedir);
-		fhnd = FindFirstFile(filestring, &fdat);
-		if (fhnd != INVALID_HANDLE_VALUE)
-		{
-			do
-			{
-				PROCESS_FILE(fdat.cFileName, partial, found);
-			} while (FindNextFile(fhnd, &fdat));
-			FindClose(fhnd);
-		}
-#else
 		q_snprintf(filestring, sizeof(filestring), "%s/id1", com_basedir);
 		dir_p = opendir(filestring);
 		if (dir_p)
@@ -4722,7 +4472,6 @@ qboolean CompletePAKList(const char* partial, void* unused)
 			}
 			closedir(dir_p);
 		}
-#endif
 	}
 
 #undef PROCESS_FILE
@@ -4900,50 +4649,6 @@ size_t FS_fread(void *ptr, size_t size, size_t nmemb, fshandle_t *fh)
 	return nmemb_read;
 }
 
-int FS_fseek(fshandle_t *fh, long offset, int whence)
-{
-/* I don't care about 64 bit off_t or fseeko() here.
- * the quake/hexen2 file system is 32 bits, anyway. */
-	int ret;
-
-	if (!fh) {
-		errno = EBADF;
-		return -1;
-	}
-
-	/* the relative file position shouldn't be smaller
-	 * than zero or bigger than the filesize. */
-	switch (whence)
-	{
-	case SEEK_SET:
-		break;
-	case SEEK_CUR:
-		offset += fh->pos;
-		break;
-	case SEEK_END:
-		offset = fh->length + offset;
-		break;
-	default:
-		errno = EINVAL;
-		return -1;
-	}
-
-	if (offset < 0) {
-		errno = EINVAL;
-		return -1;
-	}
-
-	if (offset > fh->length)	/* just seek to end */
-		offset = fh->length;
-
-	ret = fseek(fh->file, fh->start + offset, SEEK_SET);
-	if (ret < 0)
-		return ret;
-
-	fh->pos = offset;
-	return 0;
-}
-
 int FS_fclose(fshandle_t *fh)
 {
 	if (!fh) {
@@ -4951,15 +4656,6 @@ int FS_fclose(fshandle_t *fh)
 		return -1;
 	}
 	return fclose(fh->file);
-}
-
-long FS_ftell(fshandle_t *fh)
-{
-	if (!fh) {
-		errno = EBADF;
-		return -1;
-	}
-	return fh->pos;
 }
 
 void FS_rewind(fshandle_t *fh)
@@ -4988,18 +4684,6 @@ int FS_ferror(fshandle_t *fh)
 		return -1;
 	}
 	return ferror(fh->file);
-}
-
-int FS_fgetc(fshandle_t *fh)
-{
-	if (!fh) {
-		errno = EBADF;
-		return EOF;
-	}
-	if (fh->pos >= fh->length)
-		return EOF;
-	fh->pos += 1;
-	return fgetc(fh->file);
 }
 
 char *FS_fgets(char *s, int size, fshandle_t *fh)
@@ -5345,16 +5029,6 @@ void LOC_LoadFile (const char *file)
 
 /*
 ================
-LOC_Init
-================
-*/
-void LOC_Init(void)
-{
-	LOC_LoadFile("localization/loc_english.txt");
-}
-
-/*
-================
 LOC_Shutdown
 ================
 */
@@ -5393,10 +5067,8 @@ const char* LOC_GetRawString (const char *key)
 		entry = &localization.entries[idx - 1];
 		if (!Q_strcmp(entry->key, key))
 		{
-#ifdef __SWITCH__
 			if (!strcmp (key, "qc_tutorial")) // BDD3-NX: names F2, F3, F6 and F9
 				return BDD3_ButtonText (entry->value);
-#endif
 			return entry->value;
 		}
 
@@ -5449,24 +5121,6 @@ static int LOC_ParseArg (const char **pstr)
 	*pstr = ++str;
 
 	return arg;
-}
-
-/*
-================
-LOC_HasPlaceholders
-================
-*/
-qboolean LOC_HasPlaceholders (const char *str)
-{
-	if (!localization.numindices)
-		return false;
-	while (*str)
-	{
-		if (LOC_ParseArg(&str) >= 0)
-			return true;
-		str++;
-	}
-	return false;
 }
 
 /*
@@ -5527,16 +5181,6 @@ size_t LOC_Format (const char *format, const char* (*getarg_fn) (int idx, void* 
 }
 
 // woods #demopercent (Baker Fitzquake Mark V)
-
-int COM_Minutes(int seconds)
-{
-	return seconds / 60;
-}
-
-int COM_Seconds(int seconds)
-{
-	return seconds % 60;
-}
 
 /*
 ================

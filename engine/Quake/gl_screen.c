@@ -27,9 +27,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "quakedef.h"
 #include "bdd3_text.h"
 #include "bdd3_menu.h"
-#ifdef __SWITCH__
 #include "nx_log.h"
-#endif
 
 /*
 
@@ -216,9 +214,7 @@ int			scr_erase_center;
 #define CPRINT_TYPEWRITER	(1u<<0)
 #define CPRINT_PERSIST		(1u<<1)
 #define CPRINT_TALIGN		(1u<<2)
-unsigned int scr_centerprint_flags;
 
-int paused = 0; // woods #showpaused
 qboolean	countdown; // #clearcrxcountdown
 qboolean	cameras; // woods #crxcamera
 qboolean	qeintermission; // woods #qeintermission
@@ -4137,96 +4133,6 @@ SCREEN SHOTS
 // woods #screenshotcopy from fitzquake markvr9
 //======================================================
 
-#if defined(_WIN32)
-static void FlipBuffer(byte* buffer, const int columns, const int rows, const int BytesPerPixel)	// Flip the image because of GL's up = positive-y
-{
-	int		bufsize = columns * BytesPerPixel; // bufsize=widthBytes;
-
-	byte* tb1 = malloc(bufsize);
-	byte* tb2 = malloc(bufsize);
-	int		i, offset1, offset2;
-
-	for (i = 0; i < (rows + 1) / 2;i++)
-	{
-		offset1 = i * bufsize;
-		offset2 = ((rows - 1) - i) * bufsize;
-
-		memcpy(tb1, buffer + offset1, bufsize);
-		memcpy(tb2, buffer + offset2, bufsize);
-		memcpy(buffer + offset1, tb2, bufsize);
-		memcpy(buffer + offset2, tb1, bufsize);
-	}
-
-	free(tb1);
-	free(tb2);
-	return;
-}
-
-void SCR_ScreenShot_Clipboard_f(void)
-{
-	int		buffersize = glwidth * glheight * 4; // 4 bytes per pixel
-	byte* buffer = malloc(buffersize);
-
-	//get data
-	glReadPixels(glx, gly, glwidth, glheight, GL_BGRA_EXT, GL_UNSIGNED_BYTE, buffer);
-
-	// We are upside down flip it
-	FlipBuffer(buffer, glwidth, glheight, 4 /* bytes per pixel */);
-
-	// FIXME: No gamma correction of screenshots in Fitz?
-	Sys_Image_BGRA_To_Clipboard(buffer, glwidth, glheight, buffersize);
-
-	//Con_Printf("\nscreenshot copied to clipboard\n");
-
-	free(buffer);
-}
-#endif
-
-#ifdef __APPLE__
-static void FlipBuffer(byte* buffer, const int columns, const int rows, const int BytesPerPixel) {
-	int bufsize = columns * BytesPerPixel;
-	byte* temp = malloc(bufsize);
-	if (!temp) return;  // Handle allocation failure
-
-	for (int i = 0; i < rows / 2; i++) {
-		byte* row1 = buffer + i * bufsize;
-		byte* row2 = buffer + (rows - 1 - i) * bufsize;
-
-		memcpy(temp, row1, bufsize);
-		memcpy(row1, row2, bufsize);
-		memcpy(row2, temp, bufsize);
-	}
-
-	free(temp);
-}
-
-void SCR_ScreenShot_Clipboard_f(void) {
-	int width = glwidth;    // Replace with your OpenGL viewport width
-	int height = glheight;  // Replace with your OpenGL viewport height
-	int buffersize = width * height * 4; // 4 bytes per pixel
-
-	byte* buffer = malloc(buffersize);
-	if (!buffer) {
-		// Handle allocation failure
-		fprintf(stderr, "Failed to allocate memory for screenshot buffer.\n");
-		return;
-	}
-
-	// Get data from OpenGL buffer
-	glReadPixels(glx, gly, width, height, GL_BGRA, GL_UNSIGNED_BYTE, buffer);
-
-	// Flip the image vertically
-	FlipBuffer(buffer, width, height, 4 /* bytes per pixel */);
-
-	// Copy the image buffer to the clipboard
-	Sys_Image_BGRA_To_Clipboard(buffer, width, height, buffersize);
-
-	//Con_Printf("\nscreenshot copied to clipboard\n");
-
-	free(buffer);
-}
-#endif
-
 static void SCR_ScreenShot_Usage (void)
 {
 	Con_Printf ("usage: screenshot <format> <quality>\n");
@@ -4340,10 +4246,6 @@ void SCR_ScreenShot_f (void)
 	}
 	else
 		Con_Printf ("SCR_ScreenShot_f: Couldn't create %s\n", imagename);
-
-#if defined(_WIN32) || defined(__APPLE__)
-	SCR_ScreenShot_Clipboard_f();	// woods #screenshotcopy
-#endif
 
 	free (buffer);
 }
@@ -4538,9 +4440,7 @@ int SCR_ModalMessage (const char *text, float timeout) //johnfitz -- timeout
 	if (cls.state == ca_dedicated)
 		return true;
 
-#ifdef __SWITCH__
 	text = BDD3_DialogText (text, !timeout); // BDD3-NX: the game's texts only name the y and n keys
-#endif
 	scr_notifystring = text;
 
 // draw a fresh screen
@@ -4550,9 +4450,7 @@ int SCR_ModalMessage (const char *text, float timeout) //johnfitz -- timeout
 
 	S_ClearBuffer ();		// so dma doesn't loop current sound
 
-#ifdef __SWITCH__
 	NX_Log ("dialog: %s", text);
-#endif
 
 	time1 = Sys_DoubleTime () + timeout; //johnfitz -- timeout
 	time2 = 0.0f; //johnfitz -- timeout
@@ -4562,12 +4460,10 @@ int SCR_ModalMessage (const char *text, float timeout) //johnfitz -- timeout
 	{
 		Sys_SendKeyEvents ();
 		Key_GetGrabbedInput (&lastkey, &lastchar);
-#ifdef __SWITCH__
 		// BDD3-NX: keep presenting. The single frame above was not seen on screen.
 		scr_drawdialog = true;
 		SCR_UpdateScreen ();
 		scr_drawdialog = false;
-#endif
 		Sys_Sleep (16);
 		if (timeout) time2 = Sys_DoubleTime (); //johnfitz -- zero timeout means wait forever.
 	} while (lastchar != 'y' && lastchar != 'Y' &&
@@ -4581,10 +4477,8 @@ int SCR_ModalMessage (const char *text, float timeout) //johnfitz -- timeout
 		 time2 <= time1);
 	Key_EndInputGrab ();
 
-#ifdef __SWITCH__
 	NX_Log ("dialog closed: %s", time2 > time1 ? "timeout" :
 		(lastchar == 'y' || lastchar == 'Y' || lastkey == K_ABUTTON) ? "yes" : "no");
-#endif
 
 //	SCR_UpdateScreen (); //johnfitz -- commented out
 

@@ -52,10 +52,6 @@ int Sys_FileType (const char *path);
 FUNC_NORETURN void Sys_Quit (void);
 FUNC_NORETURN void Sys_Error (const char *error, ...) FUNC_PRINTF(1,2);
 // an error will cause the entire program to exit
-#ifdef __WATCOMC__
-#pragma aux Sys_Error aborts;
-#pragma aux Sys_Quit aborts;
-#endif
 
 void Sys_Printf (const char *fmt, ...) FUNC_PRINTF(1,2);
 // send text to the console
@@ -69,14 +65,6 @@ void Sys_Sleep (unsigned long msecs);
 
 void Sys_SendKeyEvents (void);
 // Perform Key_Event () callbacks until the input que is empty
-
-#if defined(_WIN32) // woods #disablecaps via ironwail
-void Sys_ActivateKeyFilter (qboolean active);
-#endif
-
-#if defined(_WIN32) || defined(__APPLE__)
-void Sys_Image_BGRA_To_Clipboard(byte* bmbits, int width, int height, int size); // woods
-#endif
 
 #endif	/* _QUAKE_SYS_H */
 

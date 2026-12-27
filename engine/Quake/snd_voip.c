@@ -42,12 +42,6 @@ No voice commands nor packets will be sent which the other is unable to understa
 /*System componant (should be inside sys_win.c, only win32 supported)*/
 /*sidenote: should probably just statically link*/
 
-#ifdef USE_CODEC_OPUS
-#ifndef _WIN32	//for some reason, the win32 libs lack opus_encode* symbols. the dlls contain them though. I've no idea what's going on there.
-#define OPUS_STATIC
-#endif
-#endif
-
 typedef struct {
 	void **funcptr;
 	char *name;
@@ -70,11 +64,6 @@ dllhandle_t *Sys_LoadLibrary(const char *name, dllfunction_t *funcs)
 	lib = SDL_LoadObject(name);
 	if (!lib)
 	{
-#ifdef _WIN64
-		lib = SDL_LoadObject(va("%s_64", name));
-#elif defined(_WIN32)
-		lib = SDL_LoadObject(va("%s_32", name));
-#endif
 		if (!lib)
 			return NULL;
 	}
@@ -112,10 +101,8 @@ typedef struct
 	void (*Shutdown) (void *ctx);	/*destroy everything*/
 } snd_capture_driver_t;
 
-#if defined(USE_SDL2) && SDL_VERSION_ATLEAST(2,0,5)
+#if SDL_VERSION_ATLEAST(2, 0, 5)
 	#define USE_SDL_CAPTURE
-#elif defined(_WIN32)
-	#define USE_DSOUND_CAPTURE
 #else
 	//user is screwed. linux has too many competing apis that probably won't work.
 	#pragma message("No VOIP audio capture supported")
@@ -809,69 +796,6 @@ void SND_ResampleStream (void *in, int inrate, int inwidth, int inchannels, int 
 			}
 		}
 	}
-#if 0
-	else if (outchannels == 1 && inchannels == 2)
-	{
-		if (inwidth == 1)
-		{
-			if (outwidth == 1)
-			{
-				if (inrate < outrate) // upsample
-				{
-					if (resampstyle)
-						LINEARUPSCALESTEREOTOMONO(in8, inrate, insamps, out8, outrate, 0, 0)
-					else
-						STANDARDRESCALESTEREOTOMONO(in8, inrate, insamps, out8, outrate, 0, 0)
-				}
-				else // downsample
-					STANDARDRESCALESTEREOTOMONO(in8, inrate, insamps, out8, outrate, 0, 0)
-			}
-			else
-			{
-				if (inrate == outrate) // quick convert
-					QUICKCONVERTSTEREOTOMONO(in8, insamps, out16, 8, 0)
-				else if (inrate < outrate) // upsample
-				{
-					if (resampstyle)
-						LINEARUPSCALESTEREOTOMONO(in8, inrate, insamps, out16, outrate, 8, 0)
-					else
-						STANDARDRESCALESTEREOTOMONO(in8, inrate, insamps, out16, outrate, 8, 0)
-				}
-				else // downsample
-					STANDARDRESCALESTEREOTOMONO(in8, inrate, insamps, out16, outrate, 8, 0)
-			}
-		}
-		else // 16-bit
-		{
-			if (outwidth == 2)
-			{
-				if (inrate < outrate) // upsample
-				{
-					if (resampstyle)
-						LINEARUPSCALESTEREOTOMONO(in16, inrate, insamps, out16, outrate, 0, 0)
-					else
-						STANDARDRESCALESTEREOTOMONO(in16, inrate, insamps, out16, outrate, 0, 0)
-				}
-				else // downsample
-					STANDARDRESCALESTEREOTOMONO(in16, inrate, insamps, out16, outrate, 0, 0)
-			}
-			else
-			{
-				if (inrate == outrate) // quick convert
-					QUICKCONVERTSTEREOTOMONO(in16, insamps, out8, 0, 8)
-				else if (inrate < outrate) // upsample
-				{
-					if (resampstyle)
-						LINEARUPSCALESTEREOTOMONO(in16, inrate, insamps, out8, outrate, 0, 8)
-					else
-						STANDARDRESCALESTEREOTOMONO(in16, inrate, insamps, out8, outrate, 0, 8)
-				}
-				else // downsample
-					STANDARDRESCALESTEREOTOMONO(in16, inrate, insamps, out8, outrate, 0, 8)
-			}
-		}
-	}
-#endif
 }
 
 
@@ -1126,11 +1050,6 @@ void S_RawAudio(int sourceid, byte *data, unsigned int speed, unsigned int sampl
 	{
 		if (snd_channels[i].sfx == &s->sfx)
 		{
-#if 0
-			// FIXME: qqshka: hrm, should it be just like this all the time??? I think it should.
-			snd_channels[i].pos = 0;
-			snd_channels[i].end = paintedtime + currentcache->total_length;
-#else
 			snd_channels[i].pos -= prepadl; // * channels[i].rate;
 			snd_channels[i].end += outsamples;
 			snd_channels[i].master_vol = (int) (volume * 255); // this should changed volume on alredy playing sound.
@@ -1140,7 +1059,6 @@ void S_RawAudio(int sourceid, byte *data, unsigned int speed, unsigned int sampl
 				snd_channels[i].pos = 0;
 				snd_channels[i].end = paintedtime + currentcache->length;
 			}
-#endif
 			break;
 		}
 	}
@@ -1175,13 +1093,6 @@ cvar_t cl_voip_noisefilter = {"cl_voip_noisefilter", "1", true};
 cvar_t cl_voip_autogain = {"cl_voip_autogain", "0", true};
 cvar_t cl_voip_bitrate = {"cl_voip_bitrate", "3000", true};
 
-#ifdef USE_SPEEX_CODEC
-#include <speex/speex.h>
-#endif
-#ifdef USE_SPEEX_DSP
-#include <speex/speex_preprocess.h>
-#endif
-
 #ifndef QDECL
 #define QDECL	//__cdecl
 #endif
@@ -1202,32 +1113,6 @@ enum
 };
 static struct
 {
-#ifdef USE_SPEEX_CODEC
-	struct
-	{
-		qboolean inited;
-		qboolean loaded;
-		dllhandle_t *speexlib;
-
-		SpeexBits encbits;
-		SpeexBits decbits[MAX_SCOREBOARD];
-
-		const SpeexMode *modenb;
-		const SpeexMode *modewb;
-	} speex;
-#endif
-#ifdef USE_SPEEX_DSP
-	struct
-	{
-		qboolean inited;
-		qboolean loaded;
-		dllhandle_t *speexdsplib;
-
-		SpeexPreprocessState *preproc;	//filter out noise
-		int curframesize;
-		int cursamplerate;
-	} speexdsp;
-#endif
 
 	struct
 	{
@@ -1316,136 +1201,11 @@ static dllfunction_t qopusdecodefuncs[] =
 };
 #endif
 
-#ifdef SPEEX_STATIC
-#define qspeex_lib_get_mode speex_lib_get_mode
-#define qspeex_bits_init speex_bits_init
-#define qspeex_bits_reset speex_bits_reset
-#define qspeex_bits_write speex_bits_write
-
-#define qspeex_preprocess_state_init speex_preprocess_state_init
-#define qspeex_preprocess_state_destroy speex_preprocess_state_destroy
-#define qspeex_preprocess_ctl speex_preprocess_ctl
-#define qspeex_preprocess_run speex_preprocess_run
-
-#define qspeex_encoder_init speex_encoder_init
-#define qspeex_encoder_destroy speex_encoder_destroy
-#define qspeex_encoder_ctl speex_encoder_ctl
-#define qspeex_encode_int speex_encode_int
-
-#define qspeex_decoder_init speex_decoder_init
-#define qspeex_decoder_destroy speex_decoder_destroy
-#define qspeex_decode_int speex_decode_int
-#define qspeex_bits_read_from speex_bits_read_from
-#else
-#ifdef USE_SPEEX_CODEC
-static const SpeexMode *(QDECL *qspeex_lib_get_mode)(int mode);
-static void (QDECL *qspeex_bits_init)(SpeexBits *bits);
-static void (QDECL *qspeex_bits_reset)(SpeexBits *bits);
-static int (QDECL *qspeex_bits_write)(SpeexBits *bits, char *bytes, int max_len);
-
-static void * (QDECL *qspeex_encoder_init)(const SpeexMode *mode);
-static int (QDECL *qspeex_encoder_ctl)(void *state, int request, void *ptr);
-static int (QDECL *qspeex_encode_int)(void *state, spx_int16_t *in, SpeexBits *bits);
-
-static void *(QDECL *qspeex_decoder_init)(const SpeexMode *mode);
-static void (QDECL *qspeex_decoder_destroy)(void *state);
-static int (QDECL *qspeex_decode_int)(void *state, SpeexBits *bits, spx_int16_t *out);
-static void (QDECL *qspeex_bits_read_from)(SpeexBits *bits, char *bytes, int len);
-
-static dllfunction_t qspeexfuncs[] =
-{
-	{(void*)&qspeex_lib_get_mode, "speex_lib_get_mode"},
-	{(void*)&qspeex_bits_init, "speex_bits_init"},
-	{(void*)&qspeex_bits_reset, "speex_bits_reset"},
-	{(void*)&qspeex_bits_write, "speex_bits_write"},
-
-	{(void*)&qspeex_encoder_init, "speex_encoder_init"},
-	{(void*)&qspeex_encoder_ctl, "speex_encoder_ctl"},
-	{(void*)&qspeex_encode_int, "speex_encode_int"},
-
-	{(void*)&qspeex_decoder_init, "speex_decoder_init"},
-	{(void*)&qspeex_decoder_destroy, "speex_decoder_destroy"},
-	{(void*)&qspeex_decode_int, "speex_decode_int"},
-	{(void*)&qspeex_bits_read_from, "speex_bits_read_from"},
-
-	{NULL}
-};
-#endif
-
-#ifdef USE_SPEEX_DSP
-static SpeexPreprocessState *(QDECL *qspeex_preprocess_state_init)(int frame_size, int sampling_rate);
-static void (QDECL *qspeex_preprocess_state_destroy)(SpeexPreprocessState *st);
-static int (QDECL *qspeex_preprocess_ctl)(SpeexPreprocessState *st, int request, void *ptr);
-static int (QDECL *qspeex_preprocess_run)(SpeexPreprocessState *st, spx_int16_t *x);
-
-static dllfunction_t qspeexdspfuncs[] =
-{
-	{(void*)&qspeex_preprocess_state_init, "speex_preprocess_state_init"},
-	{(void*)&qspeex_preprocess_state_destroy, "speex_preprocess_state_destroy"},
-	{(void*)&qspeex_preprocess_ctl, "speex_preprocess_ctl"},
-	{(void*)&qspeex_preprocess_run, "speex_preprocess_run"},
-
-	{NULL}
-};
-#endif
-#endif
-
-#ifdef USE_SPEEX_DSP
-static qboolean S_SpeexDSP_Init(void)
-{
-#ifndef SPEEX_STATIC
-	if (s_voip.speexdsp.inited)
-		return s_voip.speexdsp.loaded;
-	s_voip.speexdsp.inited = true;
-
-	
-	s_voip.speexdsp.speexdsplib = Sys_LoadLibrary("libspeexdsp", qspeexdspfuncs);
-	if (!s_voip.speexdsp.speexdsplib)
-	{
-		Con_Printf("libspeexdsp not found. Your mic may be noisy.\n");
-		return false;
-	}
-#endif
-
-	s_voip.speexdsp.loaded = true;
-	return s_voip.speexdsp.loaded;
-}
-#endif
-
-#ifdef USE_SPEEX_CODEC
-static qboolean S_Speex_Init(void)
-{
-#ifndef SPEEX_STATIC
-	if (s_voip.speex.inited)
-		return s_voip.speex.loaded;
-	s_voip.speex.inited = true;
-
-	s_voip.speex.speexlib = Sys_LoadLibrary("libspeex", qspeexfuncs);
-	if (!s_voip.speex.speexlib)
-	{
-		Con_Printf("libspeex not found. Voice chat is not available.\n");
-		return false;
-	}
-#endif
-
-	s_voip.speex.modenb = qspeex_lib_get_mode(SPEEX_MODEID_NB);
-	s_voip.speex.modewb = qspeex_lib_get_mode(SPEEX_MODEID_WB);
-
-	s_voip.speex.loaded = true;
-	return s_voip.speex.loaded;
-}
-#endif
-
 static qboolean S_Opus_Init(int encdec)
 {
 #ifndef OPUS_STATIC
-#ifdef _WIN32
-	char *modulename = "libopus-0.dll";
-//	char *altmodulename = "libopus.dll";
-#else
 	char *modulename = "libopus.so.0";
 //	char *altmodulename = "libopus.so";
-#endif
 
 	if (s_voip.opus.inited[encdec])
 		return s_voip.opus.loaded[encdec];
@@ -1603,14 +1363,6 @@ void S_Voip_Decode(unsigned int sender, unsigned int codec, unsigned int gen, un
 			//make sure old state is closed properly.
 			switch(s_voip.deccodec[sender])
 			{
-#ifdef USE_SPEEX_CODEC
-			case VOIP_SPEEX_OLD:
-			case VOIP_SPEEX_NARROW:
-			case VOIP_SPEEX_WIDE:
-			case VOIP_SPEEX_ULTRAWIDE:
-				qspeex_decoder_destroy(s_voip.decoder[sender]);
-				break;
-#endif
 			case VOIP_RAW16:
 			case VOIP_PCMA:
 			case VOIP_PCMU:
@@ -1635,52 +1387,6 @@ void S_Voip_Decode(unsigned int sender, unsigned int codec, unsigned int gen, un
 			s_voip.decsamplerate[sender] = 8000;
 			s_voip.decframesize[sender] = 8000/20;
 			break;
-#ifdef USE_SPEEX_CODEC
-		case VOIP_SPEEX_OLD:
-		case VOIP_SPEEX_NARROW:
-		case VOIP_SPEEX_WIDE:
-		case VOIP_SPEEX_ULTRAWIDE:
-			{
-				const SpeexMode *smode;
-				if (!S_Speex_Init())
-					return;	//speex not usable.
-				if (codec == VOIP_SPEEX_NARROW)
-				{
-					s_voip.decsamplerate[sender] = 8000;
-					s_voip.decframesize[sender] = 160;
-					smode = s_voip.speex.modenb;
-				}
-				else if (codec == VOIP_SPEEX_WIDE)
-				{
-					s_voip.decsamplerate[sender] = 16000;
-					s_voip.decframesize[sender] = 320;
-					smode = s_voip.speex.modewb;
-				}
-				else if (codec == VOIP_SPEEX_ULTRAWIDE)
-				{
-					s_voip.decsamplerate[sender] = 32000;
-					s_voip.decframesize[sender] = 640;
-					smode = s_voip.speex.modeuwb;
-				}
-				else
-				{
-					s_voip.decsamplerate[sender] = 11025;
-					s_voip.decframesize[sender] = 160;
-					smode = s_voip.speex.modenb;
-				}
-				if (!s_voip.decoder[sender])
-				{
-					qspeex_bits_init(&s_voip.speex.decbits[sender]);
-					qspeex_bits_reset(&s_voip.speex.decbits[sender]);
-					s_voip.decoder[sender] = qspeex_decoder_init(smode);
-					if (!s_voip.decoder[sender])
-						return;
-				}
-				else
-					qspeex_bits_reset(&s_voip.speex.decbits[sender]);
-			}
-			break;
-#endif
 		case VOIP_OPUS:
 			if (!S_Opus_Init(false))
 				return;
@@ -1730,15 +1436,6 @@ void S_Voip_Decode(unsigned int sender, unsigned int codec, unsigned int gen, un
 		{
 		case VOIP_RAW16:
 			break;	//just skip it.
-#ifdef USE_SPEEX_CODEC
-		case VOIP_SPEEX_OLD:
-		case VOIP_SPEEX_NARROW:
-		case VOIP_SPEEX_WIDE:
-		case VOIP_SPEEX_ULTRAWIDE:
-			qspeex_decode_int(s_voip.decoder[sender], NULL, decodebuf + decodesamps);
-			decodesamps += s_voip.decframesize[sender];
-			break;
-#endif
 		case VOIP_OPUS:
 			r = qopus_decode(s_voip.decoder[sender], NULL, 0, decodebuf + decodesamps, q_min(s_voip.decframesize[sender], sizeof(decodebuf)/sizeof(decodebuf[0]) - decodesamps), false);
 			if (r > 0)
@@ -1760,36 +1457,6 @@ void S_Voip_Decode(unsigned int sender, unsigned int codec, unsigned int gen, un
 		default:
 			bytes = 0;
 			break;
-#ifdef USE_SPEEX_CODEC
-		case VOIP_SPEEX_OLD:
-		case VOIP_SPEEX_NARROW:
-		case VOIP_SPEEX_WIDE:
-		case VOIP_SPEEX_ULTRAWIDE:
-			if (codec == VOIP_SPEEX_OLD)
-			{	//older versions support only this, and require this extra bit.
-				bytes--;
-				len = *start++;
-				if (bytes < len)
-					break;
-			}
-			else
-				len = bytes;
-			qspeex_bits_read_from(&s_voip.speex.decbits[sender], start, len);
-			bytes -= len;
-			start += len;
-			while (qspeex_decode_int(s_voip.decoder[sender], &s_voip.speex.decbits[sender], decodebuf + decodesamps) == 0)
-			{
-				decodesamps += s_voip.decframesize[sender];
-				s_voip.decseq[sender]++;
-				seq++;
-				if (decodesamps + s_voip.decframesize[sender] >= sizeof(decodebuf)/sizeof(decodebuf[0]))
-				{
-					S_RawAudio(sender, (byte*)decodebuf, s_voip.decsamplerate[sender], decodesamps, 1, 2, cl_voip_play.value);
-					decodesamps = 0;
-				}
-			}
-			break;
-#endif
 		case VOIP_RAW16:
 			len = q_min(bytes, sizeof(decodebuf)-(sizeof(decodebuf[0])*decodesamps));
 			memcpy(decodebuf+decodesamps, start, len);
@@ -1882,10 +1549,6 @@ static float S_Voip_Preprocess(short *start, unsigned int samples, float micamp)
 	unsigned int framesize = s_voip.encframesize;
 	while(samples >= framesize)
 	{
-#ifdef USE_SPEEX_DSP
-		if (s_voip.speexdsp.preproc)
-			qspeex_preprocess_run(s_voip.speexdsp.preproc, start);
-#endif
 		for (i = 0; i < framesize; i++)
 		{
 			f = start[i] * micamp;
@@ -1908,24 +1571,6 @@ static void S_Voip_Codecs_f(void)
 	{
 		switch(i)
 		{
-#ifdef USE_SPEEX_CODEC
-		case VOIP_SPEEX_OLD:
-			codecname = "Speex (Legacy)";
-			codecsupported = S_Speex_Init()?3:0;
-			break;
-		case VOIP_SPEEX_NARROW:
-			codecname = "Speex NarrowBand";
-			codecsupported = S_Speex_Init()?3:0;
-			break;
-		case VOIP_SPEEX_WIDE:
-			codecname = "Speex WideBand";
-			codecsupported = S_Speex_Init()?7:0;
-			break;
-		case VOIP_SPEEX_ULTRAWIDE:
-			codecname = "Speex UltraWideBand";
-			codecsupported = S_Speex_Init()?7:0;
-			break;
-#endif
 		case VOIP_RAW16:
 			codecname = "Raw PCM";
 			codecsupported = 7;
@@ -2004,10 +1649,6 @@ void S_Voip_Transmit(unsigned char clc, sizebuf_t *buf)
 	size_t len;
 	float micamp = cl_voip_micamp.value;
 	int voipsendenable = true;
-#ifdef USE_SPEEX_DSP
-	static qboolean cl_voip_noisefilter_old = 0;
-	static qboolean cl_voip_autogain_old = 0;
-#endif
 
 	int voipcodec;
 
@@ -2040,10 +1681,6 @@ void S_Voip_Transmit(unsigned char clc, sizebuf_t *buf)
 	{	//empty cvar = pick a default that should work...
 		if (S_Opus_Init(true))
 			voipcodec = VOIP_OPUS;
-#ifdef USE_SPEEX_CODEC
-		else if (S_Speex_Init())
-			voipcodec = VOIP_SPEEX_NARROW;
-#endif
 		else
 			voipcodec = VOIP_PCMA;
 	}
@@ -2074,45 +1711,6 @@ void S_Voip_Transmit(unsigned char clc, sizebuf_t *buf)
 		/*see if we can init our encoding codec...*/
 		switch(voipcodec)
 		{
-#ifdef USE_SPEEX_CODEC
-		case VOIP_SPEEX_OLD:
-		case VOIP_SPEEX_NARROW:
-		case VOIP_SPEEX_WIDE:
-		case VOIP_SPEEX_ULTRAWIDE:
-			{
-				const SpeexMode *smode;
-				if (!S_Speex_Init())
-				{
-					Con_Printf("Unable to use speex codec - not installed\n");
-					s_voip.cdriver = NULL;
-					return;
-				}
-
-				if (voipcodec == VOIP_SPEEX_ULTRAWIDE)
-					smode = s_voip.speex.modeuwb;
-				else if (voipcodec == VOIP_SPEEX_WIDE)
-					smode = s_voip.speex.modewb;
-				else
-					smode = s_voip.speex.modenb;
-				qspeex_bits_init(&s_voip.speex.encbits);
-				qspeex_bits_reset(&s_voip.speex.encbits);
-				s_voip.encoder = qspeex_encoder_init(smode);
-				if (!s_voip.encoder)
-					return;
-				qspeex_encoder_ctl(s_voip.encoder, SPEEX_GET_FRAME_SIZE, &s_voip.encframesize);
-				qspeex_encoder_ctl(s_voip.encoder, SPEEX_GET_SAMPLING_RATE, &s_voip.encsamplerate);
-				if (voipcodec == VOIP_SPEEX_NARROW)
-					s_voip.encsamplerate = 8000;
-				else if (voipcodec == VOIP_SPEEX_WIDE)
-					s_voip.encsamplerate = 16000;
-				else if (voipcodec == VOIP_SPEEX_ULTRAWIDE)
-					s_voip.encsamplerate = 32000;
-				else
-					s_voip.encsamplerate = 11025;
-				qspeex_encoder_ctl(s_voip.encoder, SPEEX_SET_SAMPLING_RATE, &s_voip.encsamplerate);
-			}
-			break;
-#endif
 		case VOIP_RAW16:
 			s_voip.encsamplerate = 11025;
 			s_voip.encframesize = 256;
@@ -2193,13 +1791,6 @@ void S_Voip_Transmit(unsigned char clc, sizebuf_t *buf)
 			//reset codecs so they start with a clean slate when new audio blocks are generated.
 			switch(s_voip.enccodec)
 			{
-#ifdef USE_SPEEX_CODEC
-			case VOIP_SPEEX_OLD:
-			case VOIP_SPEEX_NARROW:
-			case VOIP_SPEEX_WIDE:
-				qspeex_bits_reset(&s_voip.speex.encbits);
-				break;
-#endif
 			case VOIP_RAW16:
 				break;
 			case VOIP_PCMA:
@@ -2237,70 +1828,8 @@ void S_Voip_Transmit(unsigned char clc, sizebuf_t *buf)
 	{
 		start = (short*)(s_voip.capturebuf + encpos);
 
-#ifdef USE_SPEEX_DSP
-		if (cl_voip_noisefilter.value || cl_voip_autogain.value)
-		{
-			if (!s_voip.speexdsp.preproc || cl_voip_noisefilter.value != cl_voip_noisefilter_old || cl_voip_autogain.value != cl_voip_autogain_old || s_voip.speexdsp.curframesize != s_voip.encframesize || s_voip.speexdsp.cursamplerate != s_voip.encsamplerate)
-			{
-				cl_voip_noisefilter_old = cl_voip_noisefilter.value;
-				cl_voip_autogain_old = cl_voip_autogain.value;
-				if (s_voip.speexdsp.preproc)
-					qspeex_preprocess_state_destroy(s_voip.speexdsp.preproc);
-				s_voip.speexdsp.preproc = NULL;
-				if (S_SpeexDSP_Init())
-				{
-					int i;
-					s_voip.speexdsp.preproc = qspeex_preprocess_state_init(s_voip.encframesize, s_voip.encsamplerate);
-					i = cl_voip_noisefilter.value;
-					qspeex_preprocess_ctl(s_voip.speexdsp.preproc, SPEEX_PREPROCESS_SET_DENOISE, &i);
-					i = cl_voip_autogain.value;
-					qspeex_preprocess_ctl(s_voip.speexdsp.preproc, SPEEX_PREPROCESS_SET_AGC, &i);
-
-					s_voip.speexdsp.curframesize = s_voip.encframesize;
-					s_voip.speexdsp.cursamplerate = s_voip.encsamplerate;
-				}
-			}
-		}
-		else if (s_voip.speexdsp.preproc)
-		{
-			qspeex_preprocess_state_destroy(s_voip.speexdsp.preproc);
-			s_voip.speexdsp.preproc = NULL;
-		}
-#endif
-
 		switch(s_voip.enccodec)
 		{
-#ifdef USE_SPEEX_CODEC
-		case VOIP_SPEEX_OLD:
-			level += S_Voip_Preprocess(start, s_voip.encframesize, micamp);
-			qspeex_bits_reset(&s_voip.speex.encbits);
-			qspeex_encode_int(s_voip.encoder, start, &s_voip.speex.encbits);
-			len = qspeex_bits_write(&s_voip.speex.encbits, outbuf+(outpos+1), sizeof(outbuf) - (outpos+1));
-			if (len < 0 || len > 255)
-				len = 0;
-			outbuf[outpos] = len;
-			outpos += 1+len;
-			s_voip.encsequence++;
-			samps+=s_voip.encframesize;
-			encpos += s_voip.encframesize*2;
-			break;
-		case VOIP_SPEEX_NARROW:
-		case VOIP_SPEEX_WIDE:
-		case VOIP_SPEEX_ULTRAWIDE:
-			qspeex_bits_reset(&s_voip.speex.encbits);
-			for (; s_voip.capturepos-encpos >= s_voip.encframesize*2 && sizeof(outbuf)-outpos > 64; )
-			{
-				start = (short*)(s_voip.capturebuf + encpos);
-				level += S_Voip_Preprocess(start, s_voip.encframesize, micamp);
-				qspeex_encode_int(s_voip.encoder, start, &s_voip.speex.encbits);
-				s_voip.encsequence++;
-				samps+=s_voip.encframesize;
-				encpos += s_voip.encframesize*2;
-			}
-			len = qspeex_bits_write(&s_voip.speex.encbits, outbuf+outpos, sizeof(outbuf) - outpos);
-			outpos += len;
-			break;
-#endif
 		case VOIP_RAW16:
 			len = s_voip.capturepos-encpos;	//amount of data to be eaten in this frame
 			len = q_min((unsigned int)len, sizeof(outbuf)-outpos);
@@ -2481,11 +2010,7 @@ void S_Voip_Transmit(unsigned char clc, sizebuf_t *buf)
 		s_voip.capturepos -= encpos;
 	}
 }
-void S_Voip_Ignore(unsigned int slot, qboolean ignore)
-{
-	MSG_WriteByte (&cls.message, clc_stringcmd);
-	MSG_WriteString (&cls.message, va("vignore %i %i", slot, ignore));
-}
+
 static void S_Voip_Enable_f(void)
 {
 	s_voip.voipsendbutton = true;
@@ -2498,11 +2023,6 @@ static void S_Voip_f(void)
 {
 	if (!strcmp(Cmd_Argv(1), "maxgain"))
 	{
-#ifdef USE_SPEEX_DSP
-		int i = atoi(Cmd_Argv(2));
-		if (s_voip.speexdsp.preproc)
-			qspeex_preprocess_ctl(s_voip.speexdsp.preproc, SPEEX_PREPROCESS_SET_AGC_MAX_GAIN, &i);
-#endif
 	}
 }
 static void S_Voip_Play_Callback(cvar_t *var, char *oldval)

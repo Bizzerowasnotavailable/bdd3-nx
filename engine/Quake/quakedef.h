@@ -276,10 +276,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define	SERVERLIST	"servers.txt"	// woods for server history + tab complete #serverlist
 #define	BOOKMARKSLIST	"bookmarks.txt"	// woods #bookmarksmenu
 
-#if defined(__APPLE__) && defined(__aarch64__)
-#define MACBOOK_ARM_HACK // woods #collinear
-#endif
-
 typedef struct
 {
 	const char *basedir;
@@ -313,28 +309,10 @@ typedef struct
 #include "server.h"
 
 #include "platform.h"
-#ifdef __SWITCH__
 /* BDD3-NX: GL entry points come through the glad loader on Switch. */
 #include <SDL2/SDL.h>
 #include "glad/glad.h"
 #include <SDL2/SDL_opengl_glext.h>
-#else
-#if defined(SDL_FRAMEWORK) || defined(NO_SDL_CONFIG)
-#if defined(USE_SDL2)
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_opengl.h>
-#include <SDL2/SDL_opengl_glext.h>
-#else
-#include <SDL/SDL.h>
-#include <SDL/SDL_opengl.h>
-#include <SDL/SDL_opengl_glext.h>
-#endif
-#else
-#include "SDL.h"
-#include "SDL_opengl.h"
-#include "SDL_opengl_glext.h"
-#endif
-#endif // __SWITCH__
 #ifndef APIENTRY
 #define	APIENTRY
 #endif
@@ -424,10 +402,6 @@ void Host_Shutdown(void);
 void Host_Callback_Notify (cvar_t *var);	/* callback function for CVAR_NOTIFY */
 FUNC_NORETURN void Host_Error (const char *error, ...) FUNC_PRINTF(1,2);
 FUNC_NORETURN void Host_EndGame (const char *message, ...) FUNC_PRINTF(1,2);
-#ifdef __WATCOMC__
-#pragma aux Host_Error aborts;
-#pragma aux Host_EndGame aborts;
-#endif
 void Host_Frame (double time);
 void Host_Quit_f (void);
 void Host_ClientCommands (const char *fmt, ...) FUNC_PRINTF(1,2);

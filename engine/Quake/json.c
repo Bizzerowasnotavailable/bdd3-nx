@@ -291,28 +291,6 @@ const char *JSON_FindString (const jsonentry_t *entry, const char *name)
 
 /*
 ==================
-JSON_FindNumber
-==================
-*/
-const double *JSON_FindNumber (const jsonentry_t *entry, const char *name)
-{
-	entry = JSON_Find (entry, name, JSON_NUMBER);
-	return entry ? &entry->number : NULL;
-}
-
-/*
-==================
-JSON_FindBoolean
-==================
-*/
-const qboolean *JSON_FindBoolean (const jsonentry_t *entry, const char *name)
-{
-	entry = JSON_Find (entry, name, JSON_BOOLEAN);
-	return entry ? &entry->boolean : NULL;
-}
-
-/*
-==================
 JSON_EscapeString -- woods #mapdescriptions
 ==================
 */

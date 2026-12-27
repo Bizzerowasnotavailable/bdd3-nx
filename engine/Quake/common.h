@@ -25,20 +25,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 // comndef.h  -- general definitions
 
-#if defined(_WIN32)
-#ifdef _MSC_VER
-#  pragma warning(disable:4244)
-	/* 'argument'	: conversion from 'type1' to 'type2',
-			  possible loss of data */
-#  pragma warning(disable:4305)
-	/* 'identifier'	: truncation from 'type1' to 'type2' */
-	/*  in our case, truncation from 'double' to 'float' */
-#  pragma warning(disable:4267)
-	/* 'var'	: conversion from 'size_t' to 'type',
-			  possible loss of data (/Wp64 warning) */
-#endif	/* _MSC_VER */
-#endif	/* _WIN32 */
-
 #undef	min
 #undef	max
 
@@ -125,7 +111,6 @@ typedef struct sizebuf_s
 } sizebuf_t;
 
 void SZ_Alloc (sizebuf_t *buf, int startsize);
-void SZ_Free (sizebuf_t *buf);
 void SZ_Clear (sizebuf_t *buf);
 void *SZ_GetSpace (sizebuf_t *buf, int length);
 void SZ_Write (sizebuf_t *buf, const void *data, int length);
@@ -142,7 +127,6 @@ typedef struct link_s
 void ClearLink (link_t *l);
 void RemoveLink (link_t *l);
 void InsertLinkBefore (link_t *l, link_t *before);
-void InsertLinkAfter (link_t *l, link_t *after);
 
 // (type *)STRUCT_FROM_LINK(link_t *link, type, member)
 // ent = STRUCT_FROM_LINK(link,entity_t,order)
@@ -169,7 +153,6 @@ typedef struct vec_header_t {
 void Vec_Grow(void** pvec, size_t element_size, size_t count);
 void Vec_Append(void** pvec, size_t element_size, const void* data, size_t count);
 void Vec_Clear(void** pvec);
-void Vec_Free(void** pvec);
 
 //============================================================================
 
@@ -227,7 +210,6 @@ void COM_Effectinfo_Enumerate(int (*cb)(const char *pname));	//spike -- for dp c
 
 void Q_memset (void *dest, int fill, size_t count);
 void Q_memcpy (void *dest, const void *src, size_t count);
-int Q_memcmp (const void *m1, const void *m2, size_t count);
 void Q_strcpy (char *dest, const char *src);
 void Q_strncpy (char *dest, const char *src, int count);
 int Q_strlen (const char *str);
@@ -261,16 +243,13 @@ extern char *q_strcasestr(const char *haystack, const char *needle);
 
 /* locale-insensitive strlwr/upr replacement functions: */
 extern char *q_strlwr (char *str);
-extern char *q_strupr (char *str);
 
 /* snprintf, vsnprintf : always use our versions. */
 extern int q_snprintf (char *str, size_t size, const char *format, ...) FUNC_PRINTF(3,4);
 extern int q_vsnprintf(char *str, size_t size, const char *format, va_list args) FUNC_PRINTF(3,0);
 
-extern char* Q_strrev (char* s); // woods
 extern char* strremove(char* str, char* sub); // woods
 extern char* Q_strcasestr(const char* haystack, const char* needle); // woods
-char* Q_strnset (char* str, int c, size_t n); // woods
 void Write_Log (const char* log_message, const char* filename); // woods #serverlist
 void* q_memmem(const void* haystack, size_t haystack_len,
 	const void* needle, size_t needle_len); // woods #botdetect
@@ -321,25 +300,21 @@ qboolean COM_DownloadNameOkay(const char *filename);
 /* COM_DefaultExtension can be dangerous */
 void COM_DefaultExtension (char *path, const char *extension, size_t len); // woods #locext
 const char *COM_FileGetExtension (const char *in); /* doesn't return NULL */
-void COM_ExtractExtension (const char *in, char *out, size_t outsize);
 void COM_CreatePath (char *path);
 
 char *va (const char *format, ...) FUNC_PRINTF(1,2);
 // does a varargs printf into a temp buffer
 
 char* COM_TintSubstring(const char* in, const char* substr, char* out, size_t outsize); // woods add filter (ironwail)
-char* COM_TintString(const char* in, char* out, size_t outsize); // woods (ironwail)
 
 unsigned COM_HashString (const char *str);
 unsigned COM_HashBlock (const void* data, size_t size); // woods #modsmenu (iw)
 
 // localization support for 2021 rerelease version:
-void LOC_Init (void);
 void LOC_LoadFile (const char *file);
 void LOC_Shutdown (void);
 const char* LOC_GetRawString (const char *key);
 const char* LOC_GetString (const char *key);
-qboolean LOC_HasPlaceholders (const char *str);
 size_t LOC_Format (const char *format, const char* (*getarg_fn)(int idx, void* userdata), void* userdata, char* out, size_t len);
 qboolean isSpecialMap (const char* name); // woods for bmodels
 qboolean FS_IsCaseSensitive(void); // woods #filesystemsens
@@ -356,11 +331,7 @@ int LevenshteinDistance (const char* s, const char* t); // woods -- #smartquit
 //============================================================================
 
 // QUAKEFS
-#ifdef _WIN32
-	#define qofs_t __int64	//LLP64 sucks and needs clumsy workarounds.
-	#define fseek _fseeki64
-	#define ftell _ftelli64
-#elif _POSIX_C_SOURCE >= 200112L
+#if _POSIX_C_SOURCE >= 200112L
 	#define qofs_t off_t	//posix has its own LFS support for 32bit systems.
 	#define fseek fseeko
 	#define ftell ftello
@@ -431,10 +402,7 @@ byte *COM_LoadTempFile (const char *path, unsigned int *path_id);
 	// allocates the buffer on the temp hunk.
 byte *COM_LoadHunkFile (const char *path, unsigned int *path_id);
 	// allocates the buffer on the hunk.
-byte *COM_LoadZoneFile (const char *path, unsigned int *path_id);
 	// allocates the buffer on the zone.
-void COM_LoadCacheFile (const char *path, struct cache_user_s *cu,
-						unsigned int *path_id);
 	// uses cache mem for allocating the buffer.
 byte *COM_LoadMallocFile (const char *path, unsigned int *path_id);
 	// allocates the buffer on the system mem (malloc).
@@ -478,13 +446,10 @@ typedef struct _fshandle_t
 } fshandle_t;
 
 size_t FS_fread(void *ptr, size_t size, size_t nmemb, fshandle_t *fh);
-int FS_fseek(fshandle_t *fh, long offset, int whence);
-long FS_ftell(fshandle_t *fh);
 void FS_rewind(fshandle_t *fh);
 int FS_feof(fshandle_t *fh);
 int FS_ferror(fshandle_t *fh);
 int FS_fclose(fshandle_t *fh);
-int FS_fgetc(fshandle_t *fh);
 char *FS_fgets(char *s, int size, fshandle_t *fh);
 long FS_filelength (fshandle_t *fh);
 

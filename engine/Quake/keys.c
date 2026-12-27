@@ -22,9 +22,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 */
 
 #include "quakedef.h"
-#ifdef __SWITCH__
 #include "nx_log.h"
-#endif
 #include "arch_def.h"
 #include "q_ctype.h" // woods #iwtabcomplete
 
@@ -58,7 +56,6 @@ void SCR_Mute_Switch (void); // woods #usermute
 void Con_Copy_f (void); // woods #concopy
 extern char mute[2];			// woods for mute to memory #usermute
 
-void VID_Minimize (void); // woods for mac command-tab
 
 typedef struct
 {
@@ -659,32 +656,6 @@ void Char_Console2(int key) // woods #ezsay add leading space for mode 2
 	}
 }
 
-void Word_Delete (void) // woods from ezquake
-{
-	size_t len = 0;
-
-	while (key_linepos > 1 && key_lines[edit_line][key_linepos - 1] == ' ')
-	{
-		key_linepos--;
-		len++;
-	}
-
-	while (key_linepos > 1 && key_lines[edit_line][key_linepos - 1] != ' ')
-	{
-		key_linepos--;
-		len++;
-	}
-
-	// remove spaces after this word leaving only last one
-	while (key_linepos < strlen(key_lines[edit_line]) && key_lines[edit_line][key_linepos - 1] == ' ' && key_lines[edit_line][key_linepos - 2] == ' ')
-	{
-		key_linepos--;
-		len++;
-	}
-
-	memmove(key_lines[edit_line] + key_linepos, key_lines[edit_line] + key_linepos + len, strlen(key_lines[edit_line] + key_linepos + len) + 1);
-}
-
 static qboolean Key_IsWordSeparator(char c) // woods (ironwail)
 {
 	switch (c)
@@ -851,11 +822,7 @@ void Key_Console (int key)
 	case K_LEFTARROW:
 		if (key_linepos > 1) // woods (ironwail) support for ctrl+left/right per word
 		{
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC)
-			if (keydown[K_COMMAND])
-#elif !defined(PLATFORM_OSX) || !defined(PLATFORM_MAC)
 			if (keydown[K_CTRL])
-#endif
 				key_linepos = Key_FindWordBoundary(-1);
 			else
 				key_linepos--;
@@ -878,11 +845,7 @@ void Key_Console (int key)
 		}
 		else
 		{
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC)
-			if (keydown[K_COMMAND]) // woods (ironwail)
-#elif !defined(PLATFORM_OSX) || !defined(PLATFORM_MAC)
 			if (keydown[K_CTRL])
-#endif
 				key_linepos = Key_FindWordBoundary(1);
 			else
 				key_linepos++;
@@ -892,11 +855,7 @@ void Key_Console (int key)
 		return;
 
 	case K_UPARROW:
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC) // woods (qrack)
-		if (keydown[K_COMMAND])
-#else
 		if (keydown[K_CTRL])
-#endif
 		{
 			AdjustConsoleHeight(-10);
 			return;
@@ -925,11 +884,7 @@ void Key_Console (int key)
 		return;
 
 	case K_DOWNARROW:
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC) // woods (qrack)
-		if (keydown[K_COMMAND])
-#else
 		if (keydown[K_CTRL])
-#endif
 		{
 			AdjustConsoleHeight(10);
 			return;
@@ -968,14 +923,6 @@ void Key_Console (int key)
 
 	case 'U':
 	case 'u':
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC)
-		if (keydown[K_COMMAND]) {
-			key_lines[edit_line][1] = 0;	// woods clear all line typing (Qrack)
-			key_linepos = 1;
-			Con_TabComplete (TABCOMPLETE_AUTOHINT); // woods #iwtabcomplete
-			return;
-		}
-#endif
 		if (keydown[K_CTRL]) {
 			key_lines[edit_line][1] = 0;	// woods clear all line typing (Qrack)
 			key_linepos = 1;
@@ -986,13 +933,6 @@ void Key_Console (int key)
 
 	case 'v':
 	case 'V':
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC)
-		if (keydown[K_COMMAND]) {	/* Cmd+v paste (Mac-only) */
-			PasteToConsole();
-			Con_TabComplete (TABCOMPLETE_AUTOHINT); // woods #iwtabcomplete
-			return;
-		}
-#endif
 		if (keydown[K_CTRL]) {		/* Ctrl+v paste */
 			PasteToConsole();
 			Con_TabComplete (TABCOMPLETE_AUTOHINT); // woods #iwtabcomplete
@@ -1002,13 +942,6 @@ void Key_Console (int key)
 
 	case 'c':
 	case 'C':
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC) // woods #concopy
-		if (key_dest == key_console)
-			if (keydown[K_COMMAND]) {	/* Cmd+c: condump and copy to clipboard (Mac-only) */
-				Con_Copy_f();
-				return;
-		}
-#endif
 		if (key_dest == key_console)
 			if (keydown[K_CTRL]) {		/* Ctrl+c: condump and copy to clipboard */
 			Con_Copy_f();
@@ -1672,9 +1605,6 @@ void Key_Init (void)
 	consolekeys[K_KP_ENTER] = true;
 	consolekeys[K_KP_INS] = true;
 	consolekeys[K_KP_DEL] = true;
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC)
-	consolekeys[K_COMMAND] = true;
-#endif
 	consolekeys[K_MWHEELUP] = true;
 	consolekeys[K_MWHEELDOWN] = true;
 	consolekeys[K_CAPSLOCK] = true; // woods #capslock
@@ -1827,10 +1757,8 @@ void Key_EventWithKeycode (int key, qboolean down, int keycode)
 	if (key < 0 || key >= MAX_KEYS)
 		return;
 
-#ifdef __SWITCH__
 	if (down && key_dest == key_menu)	/* shows in the log how a tester got somewhere */
 		NX_Log ("menu key %s", Key_KeynumToString (key));
-#endif
 
 	if (key == K_CTRL) // woods #saymodifier
 	{
@@ -1847,38 +1775,11 @@ void Key_EventWithKeycode (int key, qboolean down, int keycode)
 		return;
 	}
 
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC) // woods for mac command-tab to exit fullscreen
-	if (down && (key == K_TAB) && keydown[K_COMMAND])
-	{
-		VID_Minimize();
-		return;
-	}
-#endif
-
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC) // woods #shortcuts #history, "command-y", not h, is mac standard for history
-	if (down && (key == 'y') && keydown[K_COMMAND])
-	{
-		Print_History();
-		return;
-	}
-#endif
-
 	if (down && (key == 'h') && keydown[K_CTRL]) // woods #shortcuts #history
 	{
 		Print_History();
 		return;
 	}
-
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC) // woods #shortcuts #stopdownload
-	if (cls.download.active)
-	{
-		if (down && (key == '.') && keydown[K_COMMAND]) // woods #shortcuts #stopdownload
-		{
-			Cbuf_AddText("stopdownload\n");
-			return;
-		}
-	}
-#endif
 
 	if (cls.download.active)
 	{
@@ -1909,16 +1810,6 @@ void Key_EventWithKeycode (int key, qboolean down, int keycode)
 		return;
 	}*/
 
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC) // woods #shortcuts
-	if (!(scr_conscale.value > 11) || !(scr_sbarscale.value > 7)) // max clamp
-	if (down && (key == K_MWHEELUP) && (keydown[K_COMMAND] && keydown[K_SHIFT]))
-	{
-		Cmd_ExecuteString("inc scr_conscale 1\n", src_command);
-		Cmd_ExecuteString("inc scr_sbarscale 1\n", src_command);
-		Cmd_ExecuteString("inc scr_crosshairscale 1\n", src_command);
-		return;
-	}
-#endif
 	if (!(scr_conscale.value > 11) || !(scr_sbarscale.value > 7)) // max clamp
 	if (down && (key == K_MWHEELUP) && (keydown[K_CTRL] && keydown[K_SHIFT])) // woods #shortcuts
 	{
@@ -1927,17 +1818,6 @@ void Key_EventWithKeycode (int key, qboolean down, int keycode)
 		Cmd_ExecuteString("inc scr_crosshairscale 1\n", src_command);
 		return;
 	}
-
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC) // woods #shortcuts
-		if (!(scr_conscale.value < -1) || !(scr_sbarscale.value < -1)) // min clamp
-	if (down && (key == K_MWHEELDOWN) && (keydown[K_COMMAND] && keydown[K_SHIFT]))
-	{
-		Cmd_ExecuteString("inc scr_conscale -1\n", src_command);
-		Cmd_ExecuteString("inc scr_sbarscale -1\n", src_command);
-		Cmd_ExecuteString("inc scr_crosshairscale -1\n", src_command);
-		return;
-}
-#endif
 
 	if (!(scr_conscale.value < -1) || !(scr_sbarscale.value < -1)) // min clamp
 	if (down && (key == K_MWHEELDOWN) && (keydown[K_CTRL] && keydown[K_SHIFT])) // woods #shortcuts
@@ -1975,14 +1855,6 @@ void Key_EventWithKeycode (int key, qboolean down, int keycode)
 			Con_Printf("volume: %d%%\n", (int)(sfxvolume.value * 100 + 0.5));
 			return;
 		}
-
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC) // woods #shortcuts
-	if (down && (key == 'm') && keydown[K_COMMAND])
-	{ 
-		Sound_Toggle_Mute_f();
-		return;
-	}
-#endif
 
 	if (down && (key == 'm') && keydown[K_CTRL]) // woods #usermute
 	{
@@ -2217,10 +2089,6 @@ void Char_Event (int key)
 	if (key < 32 || key > 126)
 		return;
 
-#if defined(PLATFORM_OSX) || defined(PLATFORM_MAC)
-	if (keydown[K_COMMAND])
-		return;
-#endif
 	if (keydown[K_CTRL])
 		return;
 

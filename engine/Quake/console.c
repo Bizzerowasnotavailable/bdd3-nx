@@ -25,13 +25,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <time.h>
 #include <sys/stat.h>
 #include <fcntl.h>
-#ifdef _WIN32
-#include <windows.h>
-#include <io.h>
-#else
 #include <dirent.h>
 #include <unistd.h>
-#endif
 #include "quakedef.h"
 #include "q_ctype.h"
 #include "bdd3_text.h"
@@ -275,9 +270,7 @@ void Con_Copy_f(void)
 
 	Con_Dump_f();
 	f = (char*)COM_LoadHunkFile("condump.txt", NULL);
-#if defined(USE_SDL2)
 	SDL_SetClipboardText(f);
-#endif
 	const char* soundFile = COM_FileExists("sound/qssm/copy.wav", NULL) ? "qssm/copy.wav" : "player/tornoff2.wav";
 	S_LocalSound(soundFile); // woods add sound to screenshot
 }
@@ -2039,45 +2032,6 @@ static qboolean CompleteProtocols(const char* partial, void* unused)
 	return true;
 }
 
-static qboolean CompleteDownload(const char* partial, void* unused) // woods
-{
-	if (Cmd_Argc() != 2)
-		return false;
-
-	Con_AddToTabList("ctf", partial, NULL, NULL); // #demolistsort add arg
-	Con_AddToTabList("ra", partial, NULL, NULL);  // #demolistsort add arg
-
-	const char* maps[] =
-	{
-		"aggressr.bsp",
-		"aerowalk.bsp",
-		"aerowalkfrost.bsp",
-		"aztek.bsp",
-		"boom.bsp",
-		"bravado.bsp",
-		"castlev2.bsp",
-		"ctf9.bsp",
-		"kaboom.bsp",
-		"nova.bsp",
-		"pigremix.bsp",
-		"pocket.bsp",
-		"povdmm4.bsp",
-		"schloss.bsp",
-		"shifter_nq.bsp",
-		"skull.bsp",
-		"ztndm3.bsp"
-	};
-
-	for (int i = 0; i < sizeof(maps) / sizeof(maps[0]); ++i) {
-		char path[256];
-		snprintf(path, sizeof(path), "maps/%s", maps[i]);
-		if (!COM_FileExists(path, NULL))
-			Con_AddToTabList(maps[i], partial, NULL, NULL); // #demolistsort add arg
-	}
-
-	return true;
-}
-
 static qboolean CompleteLS(const char* partial, void* unused) // woods
 {
 	if (Cmd_Argc() != 2)
@@ -2340,29 +2294,6 @@ static const char* GetSaveMapName(const char* filepath)
 
 static void SearchSaveFiles(const char* searchdir, const char* partial)
 {
-#ifdef _WIN32
-	char searchpath[MAX_OSPATH];
-	WIN32_FIND_DATA fdat;
-	HANDLE fhnd;
-
-	q_snprintf(searchpath, sizeof(searchpath), "%s/*.sav", searchdir);
-	fhnd = FindFirstFile(searchpath, &fdat);
-	if (fhnd != INVALID_HANDLE_VALUE)
-	{
-		do
-		{
-			if (!(fdat.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
-			{
-				char basename[MAX_OSPATH];
-				char fullpath[MAX_OSPATH];
-				COM_StripExtension(fdat.cFileName, basename, sizeof(basename));
-				q_snprintf(fullpath, sizeof(fullpath), "%s/%s", searchdir, fdat.cFileName);
-				Con_AddToTabList(basename, partial, GetSaveMapName(fullpath), NULL);
-			}
-		} while (FindNextFile(fhnd, &fdat));
-		FindClose(fhnd);
-	}
-#else
 	DIR* dir_p;
 	struct dirent* dir_t;
 	const char* ext = ".sav";
@@ -2384,7 +2315,6 @@ static void SearchSaveFiles(const char* searchdir, const char* partial)
 		}
 		closedir(dir_p);
 	}
-#endif
 }
 
 static qboolean CompleteLoad(const char* partial, void* unused)
@@ -2460,7 +2390,6 @@ static const arg_completion_type_t arg_completion_types[] =
 	{ "saveloc",				CompleteCurrentMap,		NULL },
 	{ "addloc",					CompleteAddLoc,			NULL },
 	{ "aliasedit",				CompleteAliasEditList,	NULL },
-	{ "download",				CompleteDownload,		NULL },
 	{ "ls",						CompleteLS,				NULL },
 	{ "dir",					CompleteLS,				NULL },
 	{ "which",					CompleteLS,				NULL },
@@ -3090,46 +3019,6 @@ void Con_DrawConsole (int lines, qboolean drawinput)
 
 	Con_DrawBirthdayMessage (); // woods #qbday - show quake's birthday for 30 seconds on june 22
 }
-
-
-/*
-==================
-Con_NotifyBox
-==================
-*/
-void Con_NotifyBox (const char *text)
-{
-	double		t1, t2;
-	int		lastkey, lastchar;
-
-// during startup for sound / cd warnings
-	Con_Printf ("\n\n%s", Con_Quakebar(40)); //johnfitz
-	Con_Printf ("%s", text);
-	Con_Printf ("Press a key.\n");
-	Con_Printf ("%s", Con_Quakebar(40)); //johnfitz
-
-	key_dest = key_console;
-	IN_UpdateGrabs();
-
-	Key_BeginInputGrab ();
-	do
-	{
-		t1 = Sys_DoubleTime ();
-		SCR_UpdateScreen ();
-		Sys_SendKeyEvents ();
-		Key_GetGrabbedInput (&lastkey, &lastchar);
-		Sys_Sleep (16);
-		t2 = Sys_DoubleTime ();
-		realtime += t2-t1;		// make the cursor blink
-	} while (lastkey == -1 && lastchar == -1);
-	Key_EndInputGrab ();
-
-	Con_Printf ("\n");
-	key_dest = key_game;
-	realtime = 0;		// put the cursor back to invisible
-	IN_UpdateGrabs();
-}
-
 
 void LOG_Init (quakeparms_t *parms)
 {

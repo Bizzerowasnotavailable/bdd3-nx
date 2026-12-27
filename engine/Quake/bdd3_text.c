@@ -426,7 +426,6 @@ void BDD3_SelectLanguage (int index)
 	free (keep);
 }
 
-#ifdef __SWITCH__
 /*
 ==============================================================================
 
@@ -549,4 +548,3 @@ const char *BDD3_DialogText (const char *text, qboolean ask)
 	}
 	return out;
 }
-#endif

@@ -13,7 +13,6 @@
 
 #include "quakedef.h"
 
-#if defined(USE_CODEC_VORBIS)
 #include "snd_codec.h"
 #include "snd_codeci.h"
 #include "snd_vorbis.h"
@@ -145,4 +144,3 @@ snd_codec_t vorbis_codec =
 	NULL
 };
 
-#endif	/* USE_CODEC_VORBIS */

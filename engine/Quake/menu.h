@@ -79,9 +79,6 @@ void M_Keydown (int key);
 void M_Charinput (int key);
 void M_Mousemove(int x, int y); // woods #mousemenu (iw)
 qboolean M_TextEntry (void);
-#if defined(_WIN32) // woods #disablecaps via ironwail
-qboolean M_KeyBinding(void);
-#endif
 void M_ToggleMenu (int mode);
 void MQC_Shutdown(void);
 
@@ -99,7 +96,6 @@ void M_Draw (void);
 void M_DrawCharacter (int cx, int line, int num);
 
 void M_DrawPic (int x, int y, qpic_t *pic);
-void M_DrawSubpic (int x, int y, qpic_t* pic, int left, int top, int width, int height); // woods #modsmenu (iw)
 void M_DrawTransPic (int x, int y, qpic_t *pic);
 void M_DrawCheckbox (int x, int y, int on);
 void M_DrawTextBox(int x, int y, int width, int lines); // woods (iw) #democontrols

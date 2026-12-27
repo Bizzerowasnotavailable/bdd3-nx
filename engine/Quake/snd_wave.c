@@ -24,7 +24,6 @@
 
 #include "quakedef.h"
 
-#if defined(USE_CODEC_WAVE)
 #include "snd_codec.h"
 #include "snd_codeci.h"
 #include "snd_wave.h"
@@ -271,6 +270,4 @@ snd_codec_t wav_codec =
 	S_WAV_CodecCloseStream,
 	NULL
 };
-
-#endif	/* USE_CODEC_WAVE */
 

@@ -1395,10 +1395,8 @@ void MSG_WriteStaticOrBaseLine(sizebuf_t *buf, int idx, entity_state_t *state, u
 					bits |= B_LARGEFRAME;
 				if (state->alpha != ENTALPHA_DEFAULT)
 					bits |= B_ALPHA;
-#ifndef ENTSCALE_QS_IS_BROKEN
 				if (state->scale != ENTSCALE_DEFAULT && protocol == PROTOCOL_RMQ)
 					bits |= B_SCALE;
-#endif
 			}
 			if (idx>=0)
 			{
@@ -2568,24 +2566,6 @@ qboolean SV_EdictInPVS (edict_t* test, byte* pvs)
 	return false;
 }
 
-/*
-=============
-SV_VisibleToClient -- johnfitz -- woods #iwshowbboxes
-
-PVS test encapsulated in a nice function
-=============
-*/
-qboolean SV_VisibleToClient (edict_t *client, edict_t *test, qmodel_t *worldmodel)
-{
-	byte	*pvs;
-	vec3_t	org;
-
-	VectorAdd (client->v.origin, client->v.view_ofs, org);
-	pvs = SV_FatPVS (org, worldmodel);
-
-	return SV_EdictInPVS (test, pvs);
-}
-
 //=============================================================================
 
 /*
@@ -3650,11 +3630,9 @@ void SV_CreateBaseline (void)
 				svent->baseline.alpha = svent->alpha; //johnfitz -- alpha support
 		}
 
-#ifndef ENTSCALE_QS_IS_BROKEN	//Older versions of QS do NOT support B_SCALE. If we use default baseline values here then we will simply fall back to spamming U_SCALE every time instead.
 		val = GetEdictFieldValue(svent, qcvm->extfields.scale);
 		if (val)
 			svent->baseline.scale = ENTSCALE_ENCODE(val->_float);
-#endif
 
 		//Spike -- baselines are now transmitted on a per-client basis.
 		//FIXME: should merge the above with other edict->entity_state copies (updates, baselines, spawnstatics)

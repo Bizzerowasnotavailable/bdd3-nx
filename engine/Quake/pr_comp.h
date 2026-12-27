@@ -27,9 +27,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 typedef unsigned int	func_t;
 typedef int	string_t;
 
-#if _MSC_VER >= 1300
-	#define Q_ALIGN(a) __declspec(align(a))
-#elif defined(__clang__)
+#if defined(__clang__)
 	#define Q_ALIGN(a) __attribute__((aligned(a)))
 #elif __GNUC__ >= 3
 	#define Q_ALIGN(a) __attribute__((aligned(a)))

@@ -100,8 +100,6 @@ void S_ClearBuffer (void);
 void S_Update (vec3_t origin, vec3_t forward, vec3_t right, vec3_t up);
 void S_ExtraUpdate (void);
 
-void S_BlockSound (void);
-void S_UnblockSound (void);
 
 sfx_t *S_PrecacheSound (const char *sample);
 void S_TouchSound (const char *sample);
@@ -134,10 +132,8 @@ void SNDDMA_LockBuffer(void);
 void SNDDMA_Submit(void);
 
 /* blocks sound output upon window focus loss */
-void SNDDMA_BlockSound(void);
 
 /* unblocks the output upon window focus gain */
-void SNDDMA_UnblockSound(void);
 
 /* ====================================================================
  * User-setable variables

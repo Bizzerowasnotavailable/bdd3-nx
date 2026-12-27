@@ -2612,24 +2612,6 @@ void Sbar_DeathmatchOverlay (void)
 				Draw_Character ( x - 8, y, 12); //johnfitz -- stretched overlays
 		}
 
-#if 0
-{
-	int				total;
-	int				n, minutes, tens, units;
-
-	// draw time
-		total = cl.completed_time - s->entertime;
-		minutes = (int)total/60;
-		n = total - minutes*60;
-		tens = n/10;
-		units = n%10;
-
-		sprintf (num, "%3i:%i%i", minutes, tens, units);
-
-		M_Print ( x+48 , y, num); //johnfitz -- was Draw_String, changed for stretched overlays
-}
-#endif
-
 		sprintf (num, "%4i", s->ping);
 		if (ct > 5) // woods don't print 0 print on connect
 		M_PrintWhite ((x-8*4)-22, y, num); //johnfitz -- was Draw_String, changed for stretched overlays // woods centered ping #scoreboard
